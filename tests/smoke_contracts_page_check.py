@@ -611,9 +611,9 @@ _term = [{'nilai': 2010000000.0, 'label': 'Uang Muka', 'urutan_no': 1},
          {'nilai': 1809000000.0, 'label': 'Commisioning', 'urutan_no': 4}]
 _cases = [
     (0,                     0, 'belum'),
-    (1005000000,            0, 'berjalan'),   # separuh Uang Muka
+    (1005000000,            1, 'berjalan'),   # separuh Uang Muka
     (2010000000,            1, 'pas'),        # Uang Muka lunas
-    (4723500000,            1, 'berjalan'),   # Uang Muka + separuh FAT
+    (4723500000,            2, 'berjalan'),   # Uang Muka + separuh FAT
     (7437000000,            2, 'pas'),        # Uang Muka + FAT
     (20100000000,           4, 'pas'),        # semua termin
     (20210000000,           4, 'lebih'),      # melebihi total termin

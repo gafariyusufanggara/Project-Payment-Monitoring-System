@@ -4,7 +4,9 @@ __pycache__/
 config.json
 *.rar
 .env
-.png
+*.png
+*.log
+nul
 graphify-out/
 .serena/
 docs/*.xlsx
@@ -62,4 +64,20 @@ Thumbs.db
 *.db.bak
 *.bak
 tests/__pycache__/
+
+
+.opencode/verify-mode
+.hallmark/
+.playwright-cli/
+.opencode/gate-status.json
+.opencode/perf-status.json
+.opencode/api-status/
+.opencode/api-status.json
+eval/
+/SOP_IMPROVEMENT_PLAN.md
+_skill-test-toko/
+_skill-test-*/
+_sop-test-toko/
+SOP Test Coding/
+test-subagent/
 

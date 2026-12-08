@@ -37,8 +37,13 @@ def _active_project_id():
 @bp.route('/')
 def list_contracts():
     pid = _active_project_id()
-    contracts = db_contract.get_contracts(pid)
-    summary = db_contract.get_summary(pid)
+    # Filter utama halaman: tipe kontrak. Default Material supaya tampilan
+    # lama tidak berubah; nilai tak dikenal jatuh ke Material.
+    tipe = request.args.get('tipe', 'Material')
+    if tipe not in ('Material', 'Jasa'):
+        tipe = 'Material'
+    contracts = db_contract.get_contracts(pid, tipe)
+    summary = db_contract.get_summary(pid, tipe)
     project_labels = {str(p_id): label for p_id, label in _projects()}
     # Angka badge scanner No PO = jumlah INVOICE yang masuk kandidat typo
     # (mirip & vendor sama) — yaitu yang benar-benar bermasalah. Ringan,
@@ -54,6 +59,7 @@ def list_contracts():
     return render_template('contracts.html',
                            contracts=contracts,
                            summary=summary,
+                           tipe_kontrak=tipe,
                            project_labels=project_labels,
                            project_list=_projects(),
                            po_review_count=po_review_count,
@@ -155,7 +161,8 @@ def import_template():
     # (docs/Rekap Kontrak Vendor Procurement Only.xlsx): tanggal kontrak memakai
     # label "Tgl Kontrak Mulai" (bukan "Tgl Kontrak") dan TIDAK ada kolom
     # "Tgl Maksimal Termin" / "Tgl Terima Berkas Lengkap" / "Keterangan".
-    headers = ['No', 'Tipe Pekerjaan', 'Item Pekerjaan', 'No PO', 'Vendor',
+    headers = ['No', 'Prioritas', 'Tipe Pekerjaan', 'Item Pekerjaan', 'No PO',
+               'Vendor',
                'Tipe Kontrak', 'Nilai Kontrak', 'Tgl Kontrak Mulai',
                'Tgl Kontrak Selesai', 'Metode Penetapan Nilai Kontrak', 'PPN (%)',
                'Total DPP', 'Total PPN', 'Metode Pembayaran', 'Termin',
@@ -173,9 +180,9 @@ def import_template():
         cell.fill = fill
         cell.alignment = Alignment(vertical='center', horizontal='center',
                                    wrap_text=True)
-    widths = (5, 14, 26, 34, 30, 12, 18, 14, 14, 16, 9, 18, 16, 18, 24, 10,
-              12, 18, 16, 12, 18, 12)
-    for col, w in zip('ABCDEFGHIJKLMNOPQRSTUV', widths):
+    widths = (5, 10, 14, 26, 34, 30, 12, 18, 14, 14, 16, 9, 18, 16, 18, 24,
+              10, 12, 18, 16, 12, 18, 12)
+    for col, w in zip('ABCDEFGHIJKLMNOPQRSTUVW', widths):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = 'F2'
     # Sheet data sengaja KOSONG: contoh tidak ikut terimport secara tidak sengaja.
@@ -201,7 +208,9 @@ def import_template():
         '7. Kolom "Total DPP", "Total PPN", "Total Tagihan (Exclude PPH)", "Retensi (5%)" boleh kosong (dihitung aplikasi).',
         '8. Metode Penetapan Nilai Kontrak: "PPN Exclude" / "PPN Include".',
         '    Metode Pembayaran: "PPN Include" / "PPN Reimburse" — menentukan Total Pembayaran.',
-        '9. Format tanggal YYYY-MM-DD (contoh: 2025-12-24). Jangan mengubah baris header.',
+        '9. Kolom "Prioritas": isi "*" untuk vendor prioritas (cukup di baris pertama kontrak);',
+        '    kosongkan bila bukan. Dipakai filter "Hanya Vendor Prioritas" di daftar kontrak & invoice.',
+        '10. Format tanggal YYYY-MM-DD (contoh: 2025-12-24). Jangan mengubah baris header.',
         '',
         'CONTOH PENGISIAN:',
     ]
@@ -210,29 +219,30 @@ def import_template():
 
     contoh = [
         headers,
-        [1, 'Mech', 'Water Injection Pump', 'PB.001/PO/NK-WIKA/03/SINTONG/12/2025',
+        [1, '*', 'Mech', 'Water Injection Pump',
+         'PB.001/PO/NK-WIKA/03/SINTONG/12/2025',
          'PT Sulzer Indonesia', 'Material', 20100000000, datetime(2025, 12, 24),
          datetime(2027, 1, 27), 'PPN Exclude', 0.11, 20100000000, 2211000000,
          'PPN Reimburse', 'Uang Muka', 0.10, 0.10, 2010000000, 221100000,
          60, 2231100000, None],
-        ['', '', '', '', '', '', '', '', '', '', '', '', '', '', 'FAT', 0.30,
+        ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'FAT', 0.30,
          0.27, 5427000000, 596970000, 60, 6023970000, None],
-        ['', '', '', '', '', '', '', '', '', '', '', '', '', '',
+        ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '',
          'Material on Site/BASTB', 0.60, 0.54, 10854000000, 1193940000,
          60, 12047940000, None],
-        ['', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Commissioning',
+        ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Commissioning',
          0.10, 0.09, 1809000000, 198990000, 60, 2007990000, None],
-        [5, 'Inst', 'MPS', 'PB.005/PO/NK-WIKA/02/SINTONG/03/2026',
+        [5, '', 'Inst', 'MPS', 'PB.005/PO/NK-WIKA/02/SINTONG/03/2026',
          'PT CONTROL SYSTEM ARENA PARA NUSA', 'Material', 1915000000,
          datetime(2026, 3, 10), datetime(2027, 5, 23), 'PPN Exclude', 0.11,
          1915000000, 210650000, 'PPN Include', 'Approval Doc', 0.20, 0.20,
          383000000, 42130000, 90, 425130000, None],
-        ['', '', '', '', '', '', '', '', '', '', '', '', '', '', 'FAT', 0.20,
+        ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'FAT', 0.20,
          0.20, 383000000, 42130000, 90, 425130000, None],
-        ['', '', '', '', '', '', '', '', '', '', '', '', '', '',
+        ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '',
          'Material on Site/BASTB', 0.55, 0.55, 1053250000, 115857500,
          90, 1169107500, None],
-        ['', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Commissioning',
+        ['', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Commissioning',
          0.05, 0.05, 95750000, 10532500, 90, 106282500, None],
     ]
     start = len(rules) + 1
@@ -244,17 +254,17 @@ def import_template():
                 cell.font = Font(color='FFFFFF', bold=True, size=10)
                 cell.fill = fill
                 cell.alignment = Alignment(wrap_text=True, vertical='center')
-            # Kolom uang: Nilai Kontrak(7), Total DPP(12), Total PPN(13),
-            # Nilai DPP Termin(18), Nilai PPN Termin(19), Total Tagihan(21), Retensi(22).
-            if c in (7, 12, 13, 18, 19, 21, 22) and isinstance(val, (int, float)):
+            # Kolom uang: Nilai Kontrak(8), Total DPP(13), Total PPN(14),
+            # Nilai DPP Termin(19), Nilai PPN Termin(20), Total Tagihan(22), Retensi(23).
+            if c in (8, 13, 14, 19, 20, 22, 23) and isinstance(val, (int, float)):
                 cell.number_format = '#,##0'
-            # Kolom persen: PPN %(11), Termin %(16), Normalisasi Termin %(17).
-            if c in (11, 16, 17) and isinstance(val, (int, float)):
+            # Kolom persen: PPN %(12), Termin %(17), Normalisasi Termin %(18).
+            if c in (12, 17, 18) and isinstance(val, (int, float)):
                 cell.number_format = '0.00%'
-            # Kolom tanggal: Tgl Kontrak Mulai(8), Tgl Kontrak Selesai(9).
-            if c in (8, 9) and isinstance(val, datetime):
+            # Kolom tanggal: Tgl Kontrak Mulai(9), Tgl Kontrak Selesai(10).
+            if c in (9, 10) and isinstance(val, datetime):
                 cell.number_format = 'yyyy-mm-dd'
-    for col, w in zip('ABCDEFGHIJKLMNOPQRSTUV', widths):
+    for col, w in zip('ABCDEFGHIJKLMNOPQRSTUVW', widths):
         guide.column_dimensions[col].width = w
 
     buf = io.BytesIO()
@@ -313,12 +323,17 @@ def import_excel():
         return redirect(url_for('contract.import_page'))
 
     sheet_name = request.form.get('sheet_name', '')
+    try:
+        start_row = max(1, int(request.form.get('start_row') or 3))
+    except ValueError:
+        start_row = 3
     if sheet_name and sheet_name in wb.sheetnames:
         ws = wb[sheet_name]
     else:
         ws = wb[contract_excel.detect_contract_sheet(wb)]
 
-    result = contract_excel.parse_contract_sheet(ws, project_id=pid_str)
+    result = contract_excel.parse_contract_sheet(ws, project_id=pid_str,
+                                                 start_row=start_row)
     wb.close()
 
     if result is None:
@@ -339,6 +354,7 @@ def import_excel():
     token = _save_pending_import(raw, {
         'project_id': pid_str,
         'sheet_name': sheet_name,
+        'start_row': start_row,
         'filename': file.filename,
     })
     return render_template('contract_import.html',
@@ -424,11 +440,13 @@ def _import_excel_confirm(token):
         return redirect(url_for('contract.import_page'))
 
     sheet_name = info.get('sheet_name', '')
+    start_row = int(info.get('start_row') or 3)
     if sheet_name and sheet_name in wb.sheetnames:
         ws = wb[sheet_name]
     else:
         ws = wb[contract_excel.detect_contract_sheet(wb)]
-    result = contract_excel.parse_contract_sheet(ws, project_id=pid_str)
+    result = contract_excel.parse_contract_sheet(ws, project_id=pid_str,
+                                                 start_row=start_row)
     wb.close()
     _clear_pending_import()
 

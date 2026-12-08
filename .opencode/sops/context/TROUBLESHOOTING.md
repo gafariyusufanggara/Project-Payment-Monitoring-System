@@ -18,7 +18,7 @@ If a new machine lacks them, `bootstrap-windows.ps1` adds them.
 | `rtk rg <pattern>` without ripgrep on PATH | `Binary 'rg' not found on PATH` | `rtk rg` after adding ripgrep to PATH |
 | `rtk tree <path>` | resolves the Windows `tree.exe`, which takes different args | `rtk find <path> -maxdepth 2` |
 | `rtk find ... -exec ...` | the proxied `find` rejects it | run the action as its own command |
-| `-name '*.md'` in bash | bash expands the glob first | quote it in bash; PowerShell passes it literally |
+| Unquoted `-name *.md` in a POSIX shell | The shell can expand the glob before `find` sees it | Quote the pattern: `-name '*.md'` |
 | `rtk json pyproject.toml` | `rtk json` parses JSON only | `rtk read pyproject.toml` |
 
 Verified working on this machine: `rtk find`, `rtk read`, `rtk rg`, `rtk grep`
@@ -32,8 +32,9 @@ valid empty result, not a failed command. Do not retry with different flags.
 ## cwd and path failures
 
 - `ctx_*` and shell run from the session cwd, not necessarily the project root.
-- Use absolute paths in `ctx_batch`, or `Set-Location <project>` first.
-- `ctx_batch` runs each command through a bash-compatible shell: a Windows path
+- Prefer absolute paths in `ctx_batch`. For session shell calls, use absolute
+  paths or change to the project root using the active shell's syntax.
+- `ctx_batch` uses a separate bash-compatible shell: a Windows path
   with backslashes is mangled (`C:\Users\...` loses its separators). Write
   Windows paths with forward slashes (`C:/Users/...`) inside `ctx_batch`.
 - A relative `0 for '*'` usually means wrong cwd. Re-check with an absolute path

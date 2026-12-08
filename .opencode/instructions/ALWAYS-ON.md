@@ -21,18 +21,44 @@
   else", and any sidebar.
 
 ## After every file edit or write
-- The `graphify-auto-update` plugin runs `graphify update .` automatically (debounced + on idle).
-- Run it manually only if the plugin did not, and only when `graphify` is installed and `graphify-out/graph.json` exists.
-- Keep the update quiet; never print its output into chat.
+- The `graphify-auto-update` plugin refreshes an existing graph automatically (debounced + on idle), only when the project `.graphifyignore` passes its check.
+- If the plugin did not run and the graph exists, use `rtk node .opencode/scripts/preflight.mjs --update`. Do not bypass the guard with raw `graphify update .`.
+- Build the first graph only after reviewing `.graphifyignore` per `DEVELOPMENT.md` Phase 1. Keep Graphify output quiet.
 
-## context-mode is mandatory
-- Analyze/parse/filter/count/summarize a file -> `ctx_execute(file: path)`.
+## context-mode is the default for analysis
+- File analysis (parse/filter/count/summarize) and large-file investigation ->
+  `ctx_execute(file: path)`.
 - 3+ related shell reads -> one `ctx_batch`.
 - Command output you only need a fact from -> `ctx_execute`; print only the answer.
 - Web -> `ctx_index` then `ctx_search`; never `curl`/`wget`.
-- `Read` only when the file will be `Edit`ed. One known line range -> `Read` offset/limit.
+- Skip the sandbox for direct `Read` of a file about to be `Edit`ed (for exact
+  bytes) or a file under ~100 lines needed in full. For one known line range,
+  use `Read` with `offset` and `limit`.
 - On resume -> `ctx_search(sort:"timeline")` before asking the user.
 - Write artifacts to files, not inline.
 
+## Skill selection — load on demand
+- Before specialized work, check project rules and available skill descriptions.
+  Load an explicitly requested or project-required skill with the `skill` tool
+  before starting that part of the task. Otherwise, load the most specific
+  global skill that clearly matches; if none fits, proceed normally.
+- Follow project skill routing first. Add another skill only if it covers a
+  distinct need. Recheck when the task changes; do not preload unrelated skills.
+- If a requested or required skill cannot be loaded, say so and follow any
+  permitted project fallback. Never bypass permissions or claim it was loaded.
+
+## Modern web guidance (when installed)
+- Use the global `modern-web-guidance` skill for platform decisions: HTML/CSS
+  semantics, accessibility, performance (LCP/INP/CLS), Baseline/fallbacks, modern
+  APIs. Not for trivial styling.
+- Query is a 2-5 word action phrase; `retrieve` at most 1-2 guides per task. Never
+  paste a whole guide into chat - cite the `id` only.
+- `DESIGN_LAW.md` floor bans override any guide pattern that conflicts.
+- Disclosure when used: one line, `MWG: <id>` under Evidence. No multi-line
+  template, no preamble (i-have-adhd wins).
+
 ## Shell
-- Prefix every command with `rtk`. Windows PowerShell 5.1: no `&&`, use `;`.
+- Prefix every shell command with `rtk`. Use the current OpenCode session's
+  configured shell; detect it if unknown. Only in Windows PowerShell 5.1, avoid
+  `&&`: use separate calls, or `;` if the next command may run after a failure.
+  In other shells, use their own syntax.

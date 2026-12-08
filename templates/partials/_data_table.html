@@ -339,7 +339,7 @@
               {{ row['NO INVOICE INTERNAL'] or '-' }}
             </td>
             <td class="cell-invoice" data-type="text" data-v="{{ row['NO INVOICE'] or '' }}" data-full="{{ row['NO INVOICE'] or '' }}">{{ row['NO INVOICE'] or '-' }}</td>
-            <td class="cell-po" data-type="text" data-v="{{ row['NO PO / KONTRAK'] or '' }}" data-full="{{ row['NO PO / KONTRAK'] or '' }}">{{ row['NO PO / KONTRAK'] or '-' }}</td>
+            <td class="cell-po" data-type="text" data-v="{{ row['NO PO / KONTRAK'] or '' }}" data-full="{{ row['NO PO / KONTRAK'] or '' }}">{% if row._row in prioritas_rows %}<i class="bi bi-star-fill" title="Vendor prioritas" aria-label="Vendor prioritas"></i> {% endif %}{{ row['NO PO / KONTRAK'] or '-' }}</td>
             <td class="cell-date" data-type="date" data-v="{{ row['TGL INV'] or '' }}">{{ (row['TGL INV'] or '-')|tgl2 }}</td>
             <td class="cell-date" data-type="date" data-v="{{ row['TGL TERIMA BERKAS'] }}">{{ (row['TGL TERIMA BERKAS'] or '-')|tgl2 }}</td>
             <td class="cell-faktur" data-type="text" data-v="{{ row['NO SERI FAKTUR PAJAK'] if (row['NO SERI FAKTUR PAJAK'] or '').strip() not in ('', '0') else '' }}" data-full="{{ row['NO SERI FAKTUR PAJAK'] if (row['NO SERI FAKTUR PAJAK'] or '').strip() not in ('', '0') else '' }}">

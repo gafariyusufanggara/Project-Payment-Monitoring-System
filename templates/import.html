@@ -88,7 +88,7 @@ topbar_title %}Import Invoice{% endblock %} {% block topbar_badges %}
         <div class="imp-step">
           <label class="imp-step-label" for="sheetName">
             <span class="step-num" aria-hidden="true">3</span>
-            <span>Sheet Name <span class="text-danger" aria-hidden="true">*</span></span>
+            <span>Nama Sheet <span class="text-danger" aria-hidden="true">*</span></span>
           </label>
           <div class="input-group">
             <input
@@ -125,7 +125,7 @@ topbar_title %}Import Invoice{% endblock %} {% block topbar_badges %}
             class="form-control"
             name="start_row"
             id="startRow"
-            value="3"
+            value="10"
             min="1"
             max="100"
             inputmode="numeric"
@@ -133,8 +133,7 @@ topbar_title %}Import Invoice{% endblock %} {% block topbar_badges %}
           />
           <div class="form-text">
             Baris pertama <strong>data</strong> (bukan header). Header kolom
-            sudah diatur otomatis dari sistem. Default =
-            <strong>3</strong> (setelah 2 baris header).
+            sudah diatur otomatis dari sistem. Default = <strong>10</strong>.
           </div>
         </div>
 
@@ -643,7 +642,7 @@ topbar_title %}Import Invoice{% endblock %} {% block topbar_badges %}
             sheetSelect.appendChild(opt);
           });
           sheetList.style.display = "block";
-          sheetHelp.textContent = data.sheets.length + " sheet ditemukan. Pilih salah satu untuk mengisi Sheet Name.";
+          sheetHelp.textContent = data.sheets.length + " sheet ditemukan. Pilih salah satu untuk mengisi Nama Sheet.";
           Toast.ok(data.sheets.length + " sheet ditemukan.");
         })
         .catch(function (err) { Toast.err("Gagal membaca file: " + err); })

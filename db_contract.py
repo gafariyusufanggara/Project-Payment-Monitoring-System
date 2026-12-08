@@ -28,6 +28,15 @@ def _conn():
     return sqlite3.connect(DB_FILE)
 
 
+def _ppn_or_none(v):
+    """None tetap None — kolom PPN yang memang kosong di Excel.
+
+    Bedanya dengan 0 penting: 0 = kontrak tidak dikenai PPN (0% di Excel),
+    None = kolomnya belum diisi, jadi halaman boleh memperingatkan.
+    """
+    return None if v is None else safe_float(v)
+
+
 def _dict_factory(cursor, row):
     d = {}
     for i, col in enumerate(cursor.description):
@@ -41,14 +50,15 @@ def _norm_kontrak(val):
 
 
 def get_registered_kontrak_keys():
-    """Himpunan kunci NO KONTRAK terdaftar (trim + upper), tanpa agregasi.
+    """Himpunan kunci NO KONTRAK yang ditandai PRIORITAS (trim + upper).
 
-    Dipakai filter "Hanya Invoice Vendor Prioritas" di Rekap DPP / PPN /
-    Jatuh Tempo. Lebih murah dari get_contracts() yang menghitung progres
-    tiap kontrak tetapi tidak dibutuhkan untuk pencocokan saja.
+    Sumber: kolom Prioritas pada import kontrak Excel (berlaku untuk kontrak
+    Material maupun Jasa). Dipakai checkbox "Hanya Invoice Vendor Prioritas"
+    di Daftar Invoice dan filter prioritas di halaman Laporan.
     """
     with _conn() as conn:
-        rows = conn.execute('SELECT no_kontrak FROM vendor_contracts').fetchall()
+        rows = conn.execute(
+            'SELECT no_kontrak FROM vendor_contracts WHERE prioritas = 1').fetchall()
     return {_norm_kontrak(r[0]) for r in rows if r[0]}
 
 
@@ -207,6 +217,7 @@ def _query_invoice_rows(project_id=None):
                        "NO INVOICE"                   AS no_invoice,
                        "NO INVOICE INTERNAL"          AS no_invoice_internal,
                        "HARGA (EXLD)"                 AS harga,
+                       "PPN"                          AS ppn,
                        "PEMBAYARAN DPP"               AS bayar,
                        "PEMBAYARAN PPN"               AS bayar_ppn,
                        "POT. PPH"                     AS pot_pph,
@@ -259,6 +270,22 @@ def _dedup_key(r):
     return (rekan, f'__row_{r.get("_row")}')
 
 
+def _invoice_ppn(r):
+    """PPN satu baris invoice.
+
+    Sumber utamanya kolom "PPN" — sama persis dengan yang tampil di Daftar
+    Invoice. Selisih TOTAL (INCLD) − HARGA (EXLD) HANYA fallback untuk baris
+    lama yang kolom PPN-nya kosong: begitu TOTAL dipotong PPH/retensi (mis.
+    kontrak Jasa), selisih itu bukan PPN lagi.
+    """
+    raw = str(r.get('ppn') or '').strip()
+    if raw:
+        return safe_float(raw)
+    # Kolom PPN kosong (data lama): pakai rumus halaman Retensi —
+    # (DPP − retensi) x 11%, bukan selisih TOTAL−HARGA yang sudah kena PPH.
+    return max(0.0, safe_float(r.get('harga')) - safe_float(r.get('pot_retensi'))) * 0.11
+
+
 def _aggregate(invoice_rows):
     """Kelompokkan baris hutang per nomor kontrak.
 
@@ -276,6 +303,7 @@ def _aggregate(invoice_rows):
             continue
         slot = agg.setdefault(key, {'tertagih': 0.0, 'tertagih_ppn': 0.0,
                                     'dibayar': 0.0, 'dibayar_ppn': 0.0,
+                                    'retensi': 0.0,
                                     'sisa_hutang': 0.0, 'jumlah_invoice': 0,
                                     'jumlah_invoice_excluded': 0})
         # Aturan Exclude Invoice: baris ter-exclude tidak dihitung sama sekali,
@@ -290,10 +318,11 @@ def _aggregate(invoice_rows):
         else:
             seen[key].add(dedup_key)
             slot['tertagih'] += safe_float(r.get('harga'))
-            # PPN tertagih = TOTAL (INCLD) - HARGA (EXLD); duplikat sudah
-            # di-nol-kan di _fetch_invoice_rows sehingga selisihnya 0.
-            slot['tertagih_ppn'] += (safe_float(r.get('total'))
-                                     - safe_float(r.get('harga')))
+            # PPN tertagih = kolom PPN (lihat _invoice_ppn).
+            slot['tertagih_ppn'] += _invoice_ppn(r)
+            # Retensi = uang yang DITAHAN dari tagihan (kolom POT. RETENSI).
+            # Bagian dari DPP yang belum dibayar, bukan tambahan utang.
+            slot['retensi'] += safe_float(r.get('pot_retensi'))
             slot['jumlah_invoice'] += 1
         slot['dibayar'] += safe_float(r.get('bayar'))
         slot['dibayar_ppn'] += safe_float(r.get('bayar_ppn'))
@@ -306,8 +335,17 @@ def _aggregate(invoice_rows):
 # CONTRACTS CRUD
 # ---------------------------------------------------------------------------
 
-def get_contracts(project_id=None):
-    """Return all contracts with derived progress (tertagih, sisa, status)."""
+def _is_jasa(c):
+    """Hanya tipe tertulis 'Jasa' (case-insensitive) yang masuk tab Jasa."""
+    return (c.get('tipe_kontrak') or '').strip().lower() == 'jasa'
+
+
+def get_contracts(project_id=None, tipe_kontrak=None):
+    """Return all contracts with derived progress (tertagih, sisa, status).
+
+    tipe_kontrak: 'Material' / 'Jasa' untuk memisah halaman Progress Kontrak.
+    Tipe kosong/lain dianggap Material agar kontrak lama tidak hilang.
+    """
     with _conn() as conn:
         conn.row_factory = _dict_factory
         rows = conn.execute('SELECT * FROM vendor_contracts ORDER BY no_kontrak').fetchall()
@@ -317,7 +355,7 @@ def get_contracts(project_id=None):
     for c in rows:
         key = _norm_kontrak(c.get('no_kontrak'))
         a = agg.get(key, {'tertagih': 0.0, 'tertagih_ppn': 0.0,
-                          'dibayar': 0.0, 'dibayar_ppn': 0.0,
+                          'dibayar': 0.0, 'dibayar_ppn': 0.0, 'retensi': 0.0,
                           'sisa_hutang': 0.0, 'jumlah_invoice': 0,
                           'jumlah_invoice_excluded': 0})
         nilai = safe_float(c.get('nilai_kontrak'))
@@ -334,6 +372,9 @@ def get_contracts(project_id=None):
         c['tertagih_ppn'] = a['tertagih_ppn']
         c['dibayar'] = a['dibayar']
         c['dibayar_ppn'] = a['dibayar_ppn']
+        # Retensi yang sudah ditahan dari invoice kontrak ini. Nilainya bagian
+        # dari DPP yang belum dibayar (sisa_hutang), bukan utang tambahan.
+        c['retensi'] = a['retensi']
         c['sisa_hutang'] = a['sisa_hutang']
         c['jumlah_invoice'] = a['jumlah_invoice']
         c['jumlah_invoice_excluded'] = a['jumlah_invoice_excluded']
@@ -378,6 +419,10 @@ def get_contracts(project_id=None):
                or (c.get('jumlah_invoice') or 0) > 0
                or (c.get('jumlah_invoice_excluded') or 0) > 0]
 
+    if tipe_kontrak:
+        want_jasa = tipe_kontrak.strip().lower() == 'jasa'
+        out = [c for c in out if _is_jasa(c) == want_jasa]
+
     # Pencocokan termin vs invoice per kontrak. Satu query untuk semua termin
     # (bukan per kontrak) supaya halaman daftar tidak kena N+1.
     cocok = get_termin_progress_map(
@@ -404,8 +449,8 @@ def get_contract(contract_id):
     a = _aggregate(_fetch_invoice_rows()).get(
         _norm_kontrak(c.get('no_kontrak')),
         {'tertagih': 0.0, 'tertagih_ppn': 0.0, 'dibayar': 0.0,
-         'dibayar_ppn': 0.0, 'sisa_hutang': 0.0, 'jumlah_invoice': 0,
-         'jumlah_invoice_excluded': 0})
+         'dibayar_ppn': 0.0, 'retensi': 0.0, 'sisa_hutang': 0.0,
+         'jumlah_invoice': 0, 'jumlah_invoice_excluded': 0})
     nilai = safe_float(c.get('nilai_kontrak'))
     # Basis DPP, konsisten dengan get_contracts.
     dpp = safe_float(c.get('total_dpp')) or nilai
@@ -418,6 +463,8 @@ def get_contract(contract_id):
     c['tertagih_ppn'] = a['tertagih_ppn']
     c['dibayar'] = a['dibayar']
     c['dibayar_ppn'] = a['dibayar_ppn']
+    # Retensi ditahan (bagian dari sisa_hutang, bukan utang tambahan).
+    c['retensi'] = a['retensi']
     c['sisa_hutang'] = a['sisa_hutang']
     c['jumlah_invoice'] = a['jumlah_invoice']
     c['jumlah_invoice_excluded'] = a['jumlah_invoice_excluded']
@@ -659,6 +706,30 @@ def enrich_termins(termins, contract=None):
         d['cocok_status_ppn'] = _cocok(d['kumulatif_ppn'],
                                        safe_float(d.get('ppn')), tertagih_ppn)
 
+    # Retensi per termin. Sumbernya kolom POT. RETENSI di invoice, bukan di
+    # jadwal termin — jadi hanya bagian termin yang SUDAH DITAGIH yang punya
+    # retensi nyata. Tarifnya diturunkan dari data kontrak (retensi / tertagih,
+    # 5% pada data procurement), bukan konstanta, supaya termin yang belum
+    # ditagih tidak menampilkan angka yang belum pernah dipotong.
+    # Dihitung SEBELUM status supaya status DPP bisa membedakan sisa hutang
+    # yang seluruhnya retensi ("Sisa Retensi") dari pembayaran yang benar-benar
+    # kurang ("Bayar Sebagian").
+    retensi_total = safe_float((contract or {}).get('retensi'))
+    ret_rate = (retensi_total / tertagih_pagu) if tertagih_pagu > 0 else 0.0
+    if retensi_total > 0 and ret_rate <= 0:
+        # Retensi ada tapi tidak ada yang tertagih (baris invoice tanpa DPP):
+        # pakai tarif retensi standar supaya kolom tidak tampil 0%.
+        ret_rate = 0.05
+    kum_tagih = 0.0
+    for d in out:
+        pagu = safe_float(d.get('nilai'))
+        ditagih_ke = max(0.0, min(tertagih_pagu, kum_tagih + pagu) - kum_tagih)
+        kum_tagih += ditagih_ke
+        d['retensi'] = round(ditagih_ke * ret_rate, 2) if retensi_total > 0 else 0.0
+        d['retensi_rate'] = ret_rate
+        # Proyeksi retensi bila termin ini ditagih penuh (dipakai tooltip).
+        d['retensi_penuh'] = round(pagu * ret_rate, 2) if retensi_total > 0 else 0.0
+
     # Status pembayaran per termin. DPP / PPN yang sudah dibayar dialokasikan
     # berurutan ke termin (termin awal dibayar lebih dulu), sama seperti
     # penagihan berjalan berurutan: dibayar s/d termin = min(total bayar,
@@ -676,7 +747,7 @@ def enrich_termins(termins, contract=None):
         d['dibayar_termin'] = dibayar_ke
         d['sisa_bayar_termin'] = max(0.0, pagu - dibayar_ke)
         d['status_dpp'], d['status_tone_dpp'] = _termin_status(
-            d['cocok_status'], dibayar_ke, pagu)
+            d['cocok_status'], dibayar_ke, pagu, retensi=d['retensi'])
     for d, dibayar_ke in _alokasi('kumulatif_ppn',
                                   safe_float((contract or {}).get('dibayar_ppn'))):
         pagu_ppn = safe_float(d.get('ppn'))
@@ -687,13 +758,17 @@ def enrich_termins(termins, contract=None):
     return out
 
 
-def _termin_status(cocok_status, dibayar, pagu):
+def _termin_status(cocok_status, dibayar, pagu, retensi=0.0):
     """Label + tone kolom status termin (dipakai DPP dan PPN).
 
     Penagihan menjadi syarat pertama: termin yang belum tertagih penuh tidak
     bisa disebut lunas walau pembayarannya sudah menutup pagu. Pembayaran
     dibedakan tiga tingkat supaya "belum dibayar sama sekali" tidak tertukar
     dengan "baru dibayar sebagian".
+
+    retensi: retensi yang sudah dipotong pada termin ini. Bila sisa bayar
+    tinggal sebesar retensi, sisa itu memang SENGAJA ditahan (dibayar setelah
+    masa retensi) — bukan pembayaran yang kurang, jadi labelnya 'Sisa Retensi'.
     """
     belum_dibayar = dibayar <= TERMIN_EPS
     lunas = pagu - dibayar <= TERMIN_EPS
@@ -707,6 +782,10 @@ def _termin_status(cocok_status, dibayar, pagu):
         return 'Belum Dibayar', 'warn'
     if lunas:
         return 'Lunas', 'ok'
+    # Sisa bayar tinggal sebesar retensi = sisa itu memang ditahan, bukan
+    # kekurangan pembayaran. DPP saja (PPN tidak kena retensi → retensi=0).
+    if retensi > 0 and (pagu - dibayar) - retensi <= TERMIN_EPS:
+        return 'Sisa Retensi', 'retensi'
     return 'Bayar Sebagian', 'jalan'
 
 
@@ -738,7 +817,8 @@ def termin_progress(termins, tertagih):
         dict:
           ada_jadwal   False bila kontrak tidak punya baris termin.
           jumlah       banyak termin.
-          ditagih      jumlah termin yang tertutup penuh invoice.
+          ditagih      jumlah termin yang sudah ditagih — penuh ATAU baru
+                       sebagian (termin berjalan ikut dihitung).
           berjalan     label termin yang sedang berjalan (sebagian tertagih),
                        None bila tagihan tepat di batas termin.
           pagu         nilai kumulatif termin yang sudah ditagih penuh.
@@ -774,31 +854,33 @@ def termin_progress(termins, tertagih):
     # Jalan berurutan: berapa termin yang tertutup penuh, dan termin mana
     # (bila ada) yang baru tertagih sebagian.
     pagu = 0.0
+    penuh = 0
     ditagih = 0
     berjalan = None
     for idx, nilai in enumerate(nilai_termin):
         if pagu + nilai <= tertagih + TERMIN_EPS:
+            penuh += 1
             ditagih += 1
             pagu += nilai
             continue
         if tertagih > pagu + TERMIN_EPS:
             t = terms[idx]
             berjalan = t.get('label') or f"Termin {t.get('urutan_no') or idx + 1}"
+            ditagih += 1   # termin ini sudah ditagih walau baru sebagian
         break
 
     persen_pagu = (pagu / total_nilai * 100) if total_nilai > 0 else 0.0
-    sisa_untuk_termin = (pagu + nilai_termin[ditagih] - tertagih
-                         if ditagih < len(nilai_termin) else 0.0)
+    # Tagihan yang menutup sebagian termin berikutnya itu NORMAL. Status
+    # 'lebih' hanya untuk tagihan yang melewati SELURUH jadwal termin —
+    # termin yang tertutup penuh sudah habis dikonsumsi loop di atas.
     if tertagih <= TERMIN_EPS:
         status = 'belum'
-    elif tertagih > pagu + sisa_untuk_termin + TERMIN_EPS:
-        # Tagihan melompati termin berjalan secara penuh (atau melewati total
-        # termin) sehingga jumlahnya tidak bisa dijelaskan jadwal termin.
-        status = 'lebih'
-    elif berjalan is None:
-        status = 'pas'
-    else:
+    elif tertagih <= pagu + TERMIN_EPS:
+        status = 'pas'          # tepat di batas termin
+    elif penuh < len(nilai_termin):
         status = 'berjalan'
+    else:
+        status = 'lebih'
     selisih = (tertagih - pagu) if status == 'lebih' else 0.0
 
     if status == 'belum':
@@ -807,11 +889,11 @@ def termin_progress(termins, tertagih):
         pesan = (f"Tagihan Rp {tertagih:,.0f} melewati jadwal termin sebesar "
                  f"Rp {selisih:,.0f} — periksa nilai termin atau urutan tagihan.")
     elif status == 'berjalan':
-        sisa_termin = pagu + nilai_termin[ditagih] - tertagih
-        pesan = (f"{ditagih} dari {len(terms)} termin sudah ditagih penuh. "
-                 f"Termin berjalan: {berjalan} — kurang Rp {sisa_termin:,.0f} "
-                 f"lagi untuk melunasi termin ini.")
-    elif ditagih >= len(terms):
+        sisa_termin = pagu + nilai_termin[penuh] - tertagih
+        pesan = (f"{ditagih} dari {len(terms)} termin sudah ditagih, "
+                 f"terakhir baru sebagian. Termin berjalan: {berjalan} — "
+                 f"kurang Rp {sisa_termin:,.0f} lagi untuk melunasi termin ini.")
+    elif penuh >= len(terms):
         pesan = f"Semua {len(terms)} termin sudah ditagih penuh."
     else:
         pesan = (f"{ditagih} dari {len(terms)} termin sudah ditagih penuh, "
@@ -993,7 +1075,7 @@ def import_contracts(rows, project_id=None, replace=True, also_unbound=True):
                            tgl_kontrak=?, tgl_mulai=?, tgl_selesai=?, keterangan=?,
                            tipe_pekerjaan=?, item_pekerjaan=?, metode_pembayaran=?,
                            durasi_termin=?, tipe_kontrak=?, metode_penetapan=?,
-                           ppn_rate=?, total_dpp=?, total_ppn=?
+                           ppn_rate=?, total_dpp=?, total_ppn=?, prioritas=?
                      WHERE id=?
                  ''', (r['vendor'].strip(), str(r.get('project_id') or pid or ''),
                        r['nilai_kontrak'], r.get('tgl_kontrak', ''),
@@ -1004,9 +1086,10 @@ def import_contracts(rows, project_id=None, replace=True, also_unbound=True):
                        safe_float(r.get('durasi_termin', 0)),
                        r.get('tipe_kontrak', '').strip(),
                        r.get('metode_penetapan', '').strip(),
-                       safe_float(r.get('ppn_rate', 0)),
+                       _ppn_or_none(r.get('ppn_rate')),
                        safe_float(r.get('total_dpp', 0)),
-                       safe_float(r.get('total_ppn', 0)), cid))
+                       _ppn_or_none(r.get('total_ppn')),
+                       int(r.get('prioritas') or 0), cid))
                 updated += 1
             else:
                 cur = conn.execute('''
@@ -1014,8 +1097,8 @@ def import_contracts(rows, project_id=None, replace=True, also_unbound=True):
                           nilai_kontrak, tgl_kontrak, tgl_mulai, tgl_selesai,
                           keterangan, tipe_pekerjaan, item_pekerjaan,
                           metode_pembayaran, durasi_termin, tipe_kontrak,
-                          metode_penetapan, ppn_rate, total_dpp, total_ppn)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                          metode_penetapan, ppn_rate, total_dpp, total_ppn, prioritas)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ''', (r['no_kontrak'].strip(), r['vendor'].strip(),
                       str(r.get('project_id') or pid or ''), r['nilai_kontrak'],
                       r.get('tgl_kontrak', ''), r.get('tgl_mulai', ''),
@@ -1026,9 +1109,10 @@ def import_contracts(rows, project_id=None, replace=True, also_unbound=True):
                       safe_float(r.get('durasi_termin', 0)),
                       r.get('tipe_kontrak', '').strip(),
                       r.get('metode_penetapan', '').strip(),
-                      safe_float(r.get('ppn_rate', 0)),
+                      _ppn_or_none(r.get('ppn_rate')),
                       safe_float(r.get('total_dpp', 0)),
-                      safe_float(r.get('total_ppn', 0))))
+                      _ppn_or_none(r.get('total_ppn')),
+                      int(r.get('prioritas') or 0)))
                 cid = cur.lastrowid
                 inserted += 1
 
@@ -1296,9 +1380,8 @@ def get_contract_invoices(no_kontrak):
             # Potongan retensi (kolom asli "POT. RETENSI"). Sama seperti
             # pot_pph, ini informasi per baris invoice, tidak ikut agregasi.
             'pot_retensi': safe_float(r.get('pot_retensi')),
-            # Nilai PPN = TOTAL (INCLD) - HARGA (EXLD); duplikat sudah di-nol-kan.
-            'nilai_ppn': 0.0 if is_dup else (safe_float(r.get('total'))
-                                             - safe_float(r.get('harga'))),
+            # Nilai PPN = kolom PPN (sama dengan Daftar Invoice); duplikat di-nol-kan.
+            'nilai_ppn': 0.0 if is_dup else _invoice_ppn(r),
             'bayar': safe_float(r.get('bayar')),
             'bayar_ppn': safe_float(r.get('bayar_ppn')),
             # Tanggal pembayaran per baris invoice (kolom asli "TGL BAYAR
@@ -1345,7 +1428,7 @@ def _linked_invoice_counts(project_id, known_keys):
     return belum, jatuh
 
 
-def get_summary(project_id=None):
+def get_summary(project_id=None, tipe_kontrak=None):
     """Ringkasan untuk KPI halaman daftar kontrak.
 
     KPI = Σ Total DPP / Total PPN per kontrak, memakai basis yang SAMA dengan
@@ -1355,7 +1438,7 @@ def get_summary(project_id=None):
     KPI memakai total_dpp/total_ppn mentah, jumlah KPI akan berbeda dari
     jumlah kolom yang terlihat pengguna.
     """
-    contracts = get_contracts(project_id)
+    contracts = get_contracts(project_id, tipe_kontrak)
     total_dpp = sum(safe_float(c.get('nilai_dpp')) for c in contracts)
     total_ppn = sum(safe_float(c.get('nilai_ppn')) for c in contracts)
     total_tertagih = sum(float(c.get('tertagih') or 0) for c in contracts)
@@ -1377,6 +1460,10 @@ def get_summary(project_id=None):
                                 for c in contracts)
     total_sisa_dpp = sum(float(c.get('sisa_tagihan') or 0) for c in contracts)
     total_sisa_ppn = sum(float(c.get('sisa_tagihan_ppn') or 0) for c in contracts)
+    # Retensi yang sudah ditahan = bagian dari total_sisa_hutang, BUKAN
+    # tambahan. Ditampilkan terpisah supaya KPI Sisa Hutang tidak terbaca
+    # sebagai "semua utang menunggu bayar" padahal sebagian ditahan.
+    total_retensi = sum(float(c.get('retensi') or 0) for c in contracts)
     total_belum_dibayar = total_sisa_hutang
     total_belum_dibayar_ppn = total_sisa_hutang_ppn
     # Hitungan kontrak untuk konteks KPI "Sisa Hutang": berapa kontrak yang
@@ -1415,6 +1502,7 @@ def get_summary(project_id=None):
         'total_belum_ditagih_ppn': total_belum_ditagih_ppn,
         'total_belum_dibayar': total_belum_dibayar,
         'total_belum_dibayar_ppn': total_belum_dibayar_ppn,
+        'total_retensi': total_retensi,
         'kontrak_ada_utang': kontrak_ada_utang,
         'kontrak_ada_utang_ppn': kontrak_ada_utang_ppn,
         'kontrak_ditagih_lunas': kontrak_ditagih_lunas,

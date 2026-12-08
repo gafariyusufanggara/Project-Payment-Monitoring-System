@@ -130,8 +130,13 @@ if (Test-Path $pwCache) {
 }
 
 $globalAgents = Join-Path $userHome '.config\opencode\AGENTS.md'
+$alwaysOnSrc = Join-Path $agentsDir 'instructions\ALWAYS-ON.md'
 if (Test-Path $globalAgents) {
-  Ok "global AGENTS.md -> $globalAgents"
+  if ((Test-Path $alwaysOnSrc) -and ((Get-Content $alwaysOnSrc -Raw) -ne (Get-Content $globalAgents -Raw))) {
+    Warn "global AGENTS.md is stale: it differs from .opencode\instructions\ALWAYS-ON.md. Run: Setup.bat machine"
+  } else {
+    Ok "global AGENTS.md -> $globalAgents"
+  }
 } else {
   Warn "global AGENTS.md missing. opencode auto-loads it in every session; copy .opencode\instructions\ALWAYS-ON.md there."
 }
@@ -146,16 +151,6 @@ if (Test-Path $cfgJson) {
   foreach ($m in @('chrome-devtools')) {
     if ($raw -match "`"$([regex]::Escape($m))`"") { Ok "MCP declared: $m" }
     else { Gate "MCP missing from opencode.json: $m (see .opencode/mcp/INSTALL.md)" }
-  }
-  if ($raw -match '"@playwright/mcp"') {
-    Warn "playwright MCP is still declared. It was replaced by the Playwright CLI (token-efficient). See .opencode/mcp/README.md."
-  } else {
-    Ok "playwright MCP not declared (expected)"
-  }
-  if ($raw -match '"context7"') {
-    Warn "context7 is still declared. It was dropped from this setup: project docs/ + ctx_index cover library docs. See .opencode/mcp/README.md."
-  } else {
-    Ok "context7 not declared (expected)"
   }
   foreach ($p in @('context-mode')) {
     if ($raw -match [regex]::Escape($p)) {
@@ -172,11 +167,6 @@ if (Test-Path $cfgJson) {
       }
     }
     else { Warn "plugin not declared: $p" }
-  }
-  if ($raw -match 'opencode-power-pack') {
-    Warn "opencode-power-pack is still declared. It was retired: the local SOP, agents, and commands replace it. See .opencode/mcp/README.md."
-  } else {
-    Ok "opencode-power-pack not declared (expected)"
   }
 
   # The chrome-devtools MCP can carry an absolute --executablePath. That path
@@ -239,17 +229,17 @@ foreach ($junk in @('Microsoft','rtk')) {
   }
 }
 if (Test-Path (Join-Path $root 'README.md')) {
-  # The template ships its own README plus SETUP.md. In a project, a root
+  # The template ships its own README. In a project, a root
   # README is normally the project's own file, so it is expected there and
   # must not be treated as a problem.
-  if ($isTemplate) { Note "README.md at the template root (the setup guide is SETUP.md)" }
+  if ($isTemplate) { Note "README.md at the template root" }
   else { Note "README.md at project root (the project's own readme)" }
 }
 
 # Skills are project-local by design. Every agent and command in this SOP
 # references them by a project relative path, and sloplint.mjs is executed
 # from that path, so a global copy is a duplicate that is never used.
-$vendoredSkills = @('design-taste','hallmark','i-have-adhd','refactoring-ui')
+$vendoredSkills = @('design-taste','hallmark','i-have-adhd','refactoring-ui','design-md')
 foreach ($v in $vendoredSkills) {
   $local = Join-Path $root ".opencode\skills\$v\SKILL.md"
   if (-not (Test-Path $local)) {
@@ -260,30 +250,73 @@ foreach ($v in $vendoredSkills) {
     Warn "duplicate global skill '$v': it is also in .opencode/skills/. Global copies are never used; run bootstrap-windows.ps1 to remove them."
   }
 }
+
+# A global skill manifest alone does not make the blueprint verifier runnable.
+$bpDir = Join-Path $userHome '.config\opencode\skills\project-blueprint'
+$bpGlobal = Join-Path $bpDir 'SKILL.md'
+$bpVerifier = Join-Path $bpDir 'scripts\verify_blueprint.py'
+if (-not (Test-Path -LiteralPath $bpGlobal -PathType Leaf)) {
+  Warn 'project-blueprint global skill missing. Run bootstrap-windows.ps1 from the template to install it.'
+} elseif (-not (Test-Path -LiteralPath $bpVerifier -PathType Leaf)) {
+  Warn 'project-blueprint verifier missing (scripts/verify_blueprint.py). Reinstall the global skill from the template.'
+} else {
+  $bpRuntime = $null
+  foreach ($exe in @('py', 'python', 'python3')) {
+    $command = Get-Command $exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $command) { continue }
+    $pythonArgs = @($bpVerifier, '--help')
+    if ($exe -eq 'py') { $pythonArgs = @('-3') + $pythonArgs }
+    $probe = & $command.Source @pythonArgs 2>&1 | Out-String
+    if ($LASTEXITCODE -eq 0 -and $probe -match 'Check blueprint Markdown files') {
+      $bpRuntime = if ($exe -eq 'py') { 'py -3' } else { $exe }
+      break
+    }
+  }
+  if ($bpRuntime) { Ok "project-blueprint verifier runs with $bpRuntime" }
+  else { Warn 'project-blueprint verifier could not run. Install Python 3 or repair the installed verifier, then rerun this check.' }
+}
+
+$docGlobal = Join-Path $userHome ".config\opencode\skills\doc-coauthoring\SKILL.md"
+if (Test-Path $docGlobal) { Ok 'doc-coauthoring global skill installed' }
+else { Warn "doc-coauthoring global skill missing. Run bootstrap-windows.ps1 to install it from .opencode/global-skills/." }
+
 Ok "root: $(($((Get-ChildItem $root -Force)).Name) -join ', ')"
 
 Write-Host "`n=== SOP files ===" -ForegroundColor Cyan
 
 $required = @(
   'AGENTS.md','.gitignore',
-  '.opencode/sops/WEB_DEV.md','.opencode/sops/DESIGN.md','.opencode/sops/QUALITY_GATE.md','.opencode/sops/CONTEXT.md','.opencode/sops/STACKS.md',
+  '.opencode/sops/DEVELOPMENT.md','.opencode/sops/DESIGN_LAW.md','.opencode/sops/QUALITY_GATE.md','.opencode/sops/CONTEXT.md','.opencode/sops/STACKS.md',
   '.opencode/sops/context/TROUBLESHOOTING.md',
   '.opencode/sops/stacks/nextjs.md','.opencode/sops/stacks/vue.md','.opencode/sops/stacks/svelte.md',
   '.opencode/sops/stacks/astro.md','.opencode/sops/stacks/vite.md','.opencode/sops/stacks/python.md',
+  '.opencode/sops/stacks/remix.md','.opencode/sops/stacks/angular.md','.opencode/sops/stacks/node-api.md',
+  '.opencode/sops/stacks/react-native.md','.opencode/sops/stacks/flutter.md',
   '.opencode/sops/stacks/go.md','.opencode/sops/stacks/rust.md','.opencode/sops/stacks/_template.md',
   '.opencode/agents/develop.md','.opencode/agents/ui-designer.md','.opencode/agents/reviewer.md','.opencode/agents/planner.md',
   '.opencode/commands/ship.md','.opencode/commands/new-feature.md','.opencode/commands/ui-audit.md','.opencode/commands/build-ui.md','.opencode/commands/stack.md','.opencode/commands/i-have-adhd.md',
   '.opencode/scripts/bootstrap-windows.ps1','.opencode/scripts/copy-to-project.ps1','.opencode/scripts/install-skills.ps1','.opencode/scripts/lib-jsonc.ps1','.opencode/scripts/check-template.ps1','.opencode/scripts/setup-menu.ps1',
+  '.opencode/scripts/qa-gate.mjs','.opencode/scripts/lib-gate-hash.mjs','.opencode/scripts/precommit-gate.mjs','.opencode/scripts/install-git-hooks.ps1','.opencode/scripts/eval-consistency.mjs','.opencode/scripts/eval-score.mjs',
+  '.opencode/sops/EVAL.md','.opencode/sops/RELEASE.md','.opencode/ci/qa-gate.yml',
   '.opencode/instructions/ALWAYS-ON.md',
   '.opencode/plugins/graphify-auto-update.js',
   '.opencode/skills/hallmark/SKILL.md','.opencode/skills/hallmark/scripts/sloplint.mjs',
   '.opencode/skills/refactoring-ui/SKILL.md','.opencode/skills/design-taste/SKILL.md',
-  '.opencode/skills/i-have-adhd/SKILL.md',
+  '.opencode/skills/i-have-adhd/SKILL.md','.opencode/skills/design-md/SKILL.md',
   '.opencode/mcp/README.md','.opencode/mcp/INSTALL.md','.opencode/mcp/opencode-snippet.jsonc'
 )
+if ($isTemplate) {
+  $required += @(
+    '.github/workflows/template-self-check.yml',
+    '.opencode/global-skills/project-blueprint/SKILL.md',
+    '.opencode/global-skills/project-blueprint/scripts/verify_blueprint.py',
+    '.opencode/global-skills/modern-web-guidance/SKILL.md',
+    '.opencode/global-skills/doc-coauthoring/SKILL.md'
+  )
+}
 foreach ($f in $required) {
   $p = Join-Path $root ($f -replace '/','\')
-  if (Test-Path $p) { Ok $f } else { Bad "missing: $f" }
+  if (Test-Path -LiteralPath $p -PathType Leaf) { Ok $f } else { Bad "missing: $f" }
 }
 
 # Setup.bat lives in the template root only, it is not copied into projects.
@@ -354,6 +387,39 @@ if (Get-Command rtk -ErrorAction SilentlyContinue) {
   }
 } else {
   Warn "rtk not installed; skipped"
+}
+
+Write-Host "`n=== Enforcement (design gate) ===" -ForegroundColor Cyan
+
+# The pre-commit hook and the CI workflow are what make the design gate
+# mechanical rather than advisory. Check both are actually wired, not just that
+# the files exist. Warnings, not failures: a repo may deliberately run without
+# the local hook (CI is then the only backstop).
+if (Test-Path (Join-Path $root '.git')) {
+  $hooksPath = (& git -C $root config --get core.hooksPath 2>$null | Out-String).Trim()
+  if ($hooksPath -eq '.githooks') {
+    if (Test-Path (Join-Path $root '.githooks\pre-commit')) { Ok 'pre-commit hook installed (core.hooksPath=.githooks)' }
+    else { Warn 'core.hooksPath=.githooks but .githooks/pre-commit is missing; run install-git-hooks.ps1' }
+  } else {
+    Warn "pre-commit hook not installed (core.hooksPath='$hooksPath'); run .opencode/scripts/install-git-hooks.ps1"
+  }
+} else {
+  Note 'no .git yet; hook not applicable (run install-git-hooks.ps1 after git init)'
+}
+
+$wf = Join-Path $root '.github\workflows\qa-gate.yml'
+$ciTemplate = Join-Path $agentsDir 'ci\qa-gate.yml'
+if (Test-Path -LiteralPath $wf -PathType Leaf) {
+  if ((Test-Path -LiteralPath $ciTemplate -PathType Leaf) -and
+    ((Get-Content -LiteralPath $ciTemplate -Raw) -replace "`r`n", "`n") -ceq ((Get-Content -LiteralPath $wf -Raw) -replace "`r`n", "`n")) {
+    Ok 'Active CI workflow matches the template (.github/workflows/qa-gate.yml); execution not checked'
+  } else {
+    Warn 'Active workflow .github/workflows/qa-gate.yml differs from .opencode/ci/qa-gate.yml. Review the diff and merge applicable gate updates manually.'
+  }
+} elseif ($isTemplate) {
+  Note 'CI template at .opencode/ci/qa-gate.yml (copied into .github/workflows/ in a project)'
+} else {
+  Warn 'Active CI workflow missing (.github/workflows/qa-gate.yml); the template file alone does not run in GitHub Actions'
 }
 
 Write-Host "`n=== Summary ===" -ForegroundColor Cyan

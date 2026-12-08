@@ -52,12 +52,10 @@ def data_hutang():
     # Kontrak terdaftar (menu Kontrak / Rekap PO / Progress Inv. Kontrak) —
     # sumber hukum untuk filter "Hanya Invoice Vendor Prioritas". Kunci pencocokan
     # sama dengan daftar kontrak: trim + upper pada NO PO / KONTRAK.
-    contracts = db_contract.get_contracts(pid)
-    prioritas_keys = {
-        db_contract._norm_kontrak(c.get('no_kontrak'))
-        for c in contracts
-        if c.get('no_kontrak')
-    }
+    # Prioritas = kontrak yang kolom Prioritas-nya diisi di Excel (Material
+    # maupun Jasa — tipe hanya memfilter halaman Progress Inv. Kontrak).
+    # Satu sumber dengan filter prioritas di halaman Laporan.
+    prioritas_keys = db_contract.get_registered_kontrak_keys()
     prioritas_rows = {
         r['_row'] for r in rows
         if db_contract._norm_kontrak(r.get('NO PO / KONTRAK')) in prioritas_keys

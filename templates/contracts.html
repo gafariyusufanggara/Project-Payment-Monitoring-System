@@ -40,7 +40,44 @@
   .kc-kpi-split__legend { display: block; margin-top: 3px; font-size: 0.62rem; color: #667080; line-height: 1.2; }
   .kc-kpi-pipe { display: flex; align-items: center; gap: 5px; margin-top: 5px; font-size: 0.62rem; color: #7a8494; line-height: 1.2; }
   .kc-kpi-pipe__dot { width: 8px; height: 8px; border-radius: 2px; background: #ccd6e2; flex: none; }
+  /* Retensi = bagian dari Sisa Hutang yang sengaja ditahan, bukan utang
+     jatuh tempo. Amber tua supaya terbaca sebagai keterangan, bukan angka baru. */
+  .kc-kpi-ret { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 0.62rem; color: #8a6d00; line-height: 1.2; }
+  .kc-kpi-ret i { font-size: 0.68rem; }
   .kc-page { --c1w: 300px; }
+  /* Sudut kartu tabel: .table-wrapper sengaja overflow: visible (dropdown
+     filter tidak boleh terpotong), jadi elemen pertama/terakhir di dalamnya
+     harus ikut radius kartu (16px − 1px border) agar sudutnya tidak terlihat
+     bertumpuk dengan sudut membulat kartu. */
+  /* Toolbar enhancer ("Kolom") di tengah kartu: sudutnya datar, kalau tidak
+     muncul lekuk putih kecil di sambungan dengan toolbar filter di atasnya.
+     (Ditaruh sebelum aturan :first-child/:last-child agar tetap ikut radius
+     kartu bila toolbar ini justru jadi elemen pertama/terakhir.) */
+  .kc-page .table-wrapper .te-toolbar { border-radius: 0; }
+  .kc-page .table-wrapper > :first-child { border-top-left-radius: 15px; border-top-right-radius: 15px; }
+  .kc-page .table-wrapper > :last-child { border-bottom-left-radius: 15px; border-bottom-right-radius: 15px; }
+  /* Tabel memakai sisa tinggi layar: batas 600px dari tema .dt-invoice cuma
+     menampilkan ~7 baris. 85vh memberi ~13 baris di layar 1080p tanpa membuat
+     tabel melampaui layar; sisa halaman tetap bisa di-scroll biasa. */
+  .kc-page .table-scroll { max-height: max(560px, 85vh); }
+  /* Perbesar tabel (tombol di toolbar): kartu jadi overlay DI DALAM halaman,
+     bukan fullscreen browser — tab/jendela browser lain tetap bisa dibuka.
+     Esc menutupnya. Kontainernya SENGAJA transparan tanpa border/shadow:
+     kartu yang terlihat cukup .table-wrapper saja, supaya tidak terlihat
+     seperti kartu di dalam kartu. */
+  .kc-page.is-expanded {
+    position: fixed; inset: 16px; z-index: 1000;
+    background: transparent; padding: 0;
+    display: flex; flex-direction: column;
+  }
+  /* Latar gelap selama tabel diperbesar — warna sama dengan overlay sidebar
+     (body::before) supaya terasa satu keluarga dengan modal lain. */
+  body.kc-expanded::after {
+    content: ""; position: fixed; inset: 0; z-index: 999;
+    background: rgba(16, 42, 67, 0.42);
+  }
+  .kc-page.is-expanded .table-wrapper { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .kc-page.is-expanded .table-scroll { flex: 1 1 auto; max-height: none; min-height: 0; }
   .kc-page #kcTable { min-width: 1720px; }
   .kc-page #kcTable thead th.col-sticky-left,
   .kc-page #kcTable tbody td.col-sticky-left { width: 48px; min-width: 48px; max-width: 48px; text-align: center; }
@@ -57,6 +94,9 @@
   .badge-status.badge-amber { background: #fdf6d8; color: #8a6d00; }
   .kc-review-badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 20px; background: #fdf6d8; color: #8a6d00; font-size: 0.66rem; font-weight: 700; line-height: 1.5; text-align: center; }
   .kc-unmatched-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid #f0dca0; background: #fdf6d8; color: #6b5500; font-size: 0.78rem; }
+  /* Tombol di dalam banner: dorong ke kanan, tetap ikut turun saat menyempit. */
+  .kc-unmatched-banner .kc-banner-btn { margin-left: auto; }
+  .kc-unmatched-banner .kc-banner-btn .bi { font-size: 0.85rem; }
 .kc-unmatched-banner i { font-size: 1rem; }
   /* Banner keterangan kandidat typo — struktur sama dgn .kc-unmatched-banner,
      tetapi bernuansa merah (tanda bahaya). */
@@ -79,6 +119,13 @@
      Sengaja netral (tanpa tint merah) supaya tidak terbaca sebagai tagihan
      yang menunggu pembayaran. */
   .kc-page #kcTable tbody td.kc-belum { color: #667080; }
+  /* Keterangan kecil di bawah angka sel (mis. "termasuk retensi").
+     Bukan angka kedua — hanya penjelas komposisi angka di atasnya, jadi
+     sengaja kecil, abu-abu, dan tidak ikut dijumlahkan (tfoot pakai data-v). */
+  .kc-cell-note {
+    display: block; margin-top: 2px; font-size: 0.6rem; font-weight: 600;
+    color: #8a6d00; line-height: 1.15; letter-spacing: 0.1px;
+  }
   /* ---- Pengelompokan kolom (2 baris header) ----
      Warna = penanda KELOMPOK, bukan status pembayaran:
        netral=identitas, biru=DPP, ungu=PPN, amber=sisa/utang, teal=status.
@@ -136,7 +183,7 @@
   .kc-bar > span.over { background: linear-gradient(90deg, #b42318, #f0705f); }
   .kc-bar > span.none { background: #e3e5e8; }
   .kc-empty-note { font-size: 0.7rem; color: #667080; }
-/* Toolbar: tombol "Pemeriksaan No PO" sejajar kanan. */
+/* Toolbar: tombol "Perbesar" sejajar kanan. */
 .kc-page .filter-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; }
 .kc-page .filter-group .search-box { margin-right: 0; }
 .kc-page .toolbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
@@ -159,6 +206,31 @@
     <div class="kc-empty-note">{{ empty_note }}</div>
   {% endif %}
 {% endmacro %}
+
+{# Tombol menuju Pemeriksaan No PO. Normalnya duduk di kanan banner kuning
+   (No PO belum cocok); kalau banner itu tidak tampil, dipakai di toolbar agar
+   halamannya tetap bisa dijangkau. #}
+{% macro po_review_btn(extra_class='') %}
+  <a href="{{ url_for('contract.po_review') }}" class="ds-btn ds-btn--sm{{ extra_class }}">
+    <i class="bi bi-search"></i> Pemeriksaan No PO{% if po_review_count %} <span class="kc-review-badge">{{ po_review_count }}</span>{% endif %}
+  </a>
+{% endmacro %}
+
+{# Filter utama: Tipe Kontrak. Navigasi penuh (location.assign) + nilai select
+   selalu disinkronkan dari URL, supaya tidak "balik" ke pilihan lama saat reload. #}
+<div class="lp-rail lp-rail--select lp-rail--single" id="tipeRail">
+  <div class="lp-rail-group">
+    <label class="lp-rail-label" for="tipeKontrakSel"><i class="bi bi-tag"></i> Tipe Kontrak</label>
+    <select id="tipeKontrakSel" class="lp-sel" autocomplete="off" aria-label="Pilih tipe kontrak"
+            onchange="location.assign('{{ url_for('contract.list_contracts') }}?tipe=' + encodeURIComponent(this.value))">
+      <option value="Material" {% if tipe_kontrak == 'Material' %}selected{% endif %}>Material</option>
+      <option value="Jasa" {% if tipe_kontrak == 'Jasa' %}selected{% endif %}>Jasa</option>
+    </select>
+  </div>
+  <div class="lp-rail-group lp-rail-group--end">
+    <span class="lp-rail-period">{{ summary.total_kontrak }} kontrak {{ tipe_kontrak }}</span>
+  </div>
+</div>
 
 <div class="kc-wrap animate-in">
 
@@ -213,7 +285,7 @@
           </span>
           <span class="kc-kpi-split__legend">{{ _pct_belum_dpp }}% dari {{ summary.total_tertagih|money }} yang sudah ditagih belum dibayar</span>
         </div>
-        <div class="kc-kpi-pipe"><span class="kc-kpi-pipe__dot"></span>Belum ditagih: {{ summary.total_belum_ditagih|money }}</div></div>
+        <div class="kc-kpi-pipe"><span class="kc-kpi-pipe__dot"></span>Belum ditagih: {{ summary.total_belum_ditagih|money }}</div>{% if summary.total_retensi and summary.total_retensi > 0 %}<div class="kc-kpi-ret" title="Retensi yang sudah dipotong dari invoice kontrak pada tipe ini. Angkanya SUDAH termasuk di Sisa Hutang di atas — bukan tambahan utang."><i class="bi bi-lock-fill"></i>Retensi ditahan: {{ summary.total_retensi|money }}</div>{% endif %}</div>
     </div>
     <div class="ds-kpi ds-kpi--compact{% if summary.total_sisa_hutang_ppn|has_sisa %} ds-kpi--warn{% endif %}" tabindex="0">
       <div class="kpi-ico kpi-ico--rose"><i class="bi bi-hourglass-split"></i></div>
@@ -228,23 +300,27 @@
     </div>
   </div>
 
+  {# Peringatan No PO di luar .kc-page: bukan bagian dari kartu tabel, jadi
+     tidak ikut masuk ke tampilan Perbesar — tetap di halaman. #}
+  {% if po_review_count %}
+  <div class="kc-typo-banner">
+    <i class="bi bi-exclamation-triangle"></i>
+    <span>
+      <strong>{{ po_review_count }} invoice</strong> — No PO <strong>mirip &amp; vendor sama</strong>
+      (kandidat typo).
+      <a href="{{ url_for('contract.po_review') }}">Periksa di Pemeriksaan No PO <i class="bi bi-arrow-right"></i></a>
+    </span>
+  </div>
+  {% endif %}
+  {% if po_unmatched_count %}
+  <div class="kc-unmatched-banner">
+    <i class="bi bi-exclamation-triangle"></i>
+    <span><strong>{{ po_unmatched_count }} invoice</strong> ({{ po_unmatched_value|money }}) memakai No PO yang belum cocok ke kontrak mana pun — nilainya belum ikut terhitung di bawah.</span>
+    {{ po_review_btn(' kc-banner-btn') }}
+  </div>
+  {% endif %}
+
   <div class="dt-invoice kc-page">
-    {% if po_review_count %}
-    <div class="kc-typo-banner">
-      <i class="bi bi-exclamation-triangle"></i>
-      <span>
-        <strong>{{ po_review_count }} invoice</strong> — No PO <strong>mirip &amp; vendor sama</strong>
-        (kandidat typo).
-        <a href="{{ url_for('contract.po_review') }}">Periksa di Pemeriksaan No PO <i class="bi bi-arrow-right"></i></a>
-      </span>
-    </div>
-    {% endif %}
-    {% if po_unmatched_count %}
-    <div class="kc-unmatched-banner">
-      <i class="bi bi-exclamation-triangle"></i>
-      <span><strong>{{ po_unmatched_count }} invoice</strong> ({{ po_unmatched_value|money }}) memakai No PO yang belum cocok ke kontrak mana pun — nilainya belum ikut terhitung di bawah.</span>
-    </div>
-    {% endif %}
     {% if contracts %}
     <div class="table-wrapper">
       <div class="table-toolbar">
@@ -276,9 +352,11 @@
             </div>
             <span class="search-count" id="kcCount" aria-live="polite"></span>
             <div class="toolbar-actions">
-              <a href="{{ url_for('contract.po_review') }}" class="ds-btn ds-btn--sm">
-                <i class="bi bi-search"></i> Pemeriksaan No PO{% if po_review_count %} <span class="kc-review-badge">{{ po_review_count }}</span>{% endif %}
-              </a>
+              {% if not po_unmatched_count %}{{ po_review_btn() }}{% endif %}
+              <button type="button" class="te-btn" id="kcFullBtn" aria-pressed="false"
+                      title="Perbesar tabel di jendela ini (Esc untuk menutup)">
+                <i class="bi bi-arrows-fullscreen"></i> <span class="kc-full-lbl">Perbesar</span>
+              </button>
             </div>
           </div>
         </div>
@@ -299,19 +377,19 @@
               <th class="col-sticky-left-2">Vendor / Rekanan</th>
               <th>Item Pekerjaan</th>
               <th class="text-center" title="PPN Include: PPN sudah termasuk dalam nilai kontrak. PPN Reimburse: PPN ditagih terpisah.">Metode Bayar</th>
-              <th class="text-end" title="Nilai DPP kontrak — dasar penagihan DPP.">Nilai DPP</th>
+              <th class="text-end" title="Nilai DPP kontrak — dasar penagihan DPP.">Kontrak DPP</th>
               <th class="text-end" title="DPP yang sudah ditagih lewat invoice.">Ditagih DPP</th>
               <th class="text-end" title="Jumlah DPP yang sudah dibayar.">Dibayar DPP (Rp)</th>
               <th class="text-end" title="Progres pembayaran DPP = Dibayar DPP ÷ Nilai DPP.">Progres DPP (%)</th>
-              <th class="text-end" title="Nilai PPN kontrak — dasar penagihan PPN.">Nilai PPN</th>
+              <th class="text-end" title="Nilai PPN kontrak — dasar penagihan PPN.">Kontrak PPN</th>
               <th class="text-end" title="PPN yang sudah ditagih lewat invoice.">Ditagih PPN</th>
               <th class="text-end" title="Jumlah PPN yang sudah dibayar.">Dibayar PPN (Rp)</th>
               <th class="text-end" title="Progres pembayaran PPN = Dibayar PPN ÷ Nilai PPN.">Progres PPN (%)</th>
               <th class="text-end" title="Nilai kontrak DPP yang belum ditagih ke vendor = Nilai DPP − Ditagih DPP. Ini pekerjaan yang belum ada invoice-nya, BUKAN utang.">Belum Ditagih (DPP)</th>
-              <th class="text-end" title="DPP yang sudah ditagih tapi belum dibayar = Ditagih DPP − Dibayar DPP. Inilah utang nyata ke vendor yang menunggu pembayaran.">Sisa Hutang (DPP)</th>
+              <th class="text-end" title="DPP yang sudah ditagih tapi belum dibayar = Ditagih DPP − Dibayar DPP. Inilah utang nyata ke vendor yang menunggu pembayaran. Bila kontrak punya retensi, nilainya termasuk di sini — lihat keterangan kecil di sel.">Sisa Hutang (DPP)</th>
               <th class="text-end" title="PPN kontrak yang belum ditagih = Nilai PPN − Ditagih PPN. Bukan utang.">Belum Ditagih (PPN)</th>
               <th class="text-end" title="PPN yang sudah ditagih tapi belum dibayar = Ditagih PPN − Dibayar PPN. Inilah utang PPN nyata ke vendor.">Sisa Hutang (PPN)</th>
-              <th class="text-center" title="Pencocokan invoice ke jadwal termin kontrak. Menampilkan berapa termin yang sudah ditagih penuh dari total termin.">Termin Ditagih</th>
+              <th class="text-center" title="Berapa termin yang sudah ditagih dari total termin. Termin yang baru tertagih sebagian ikut dihitung.">Termin Ditagih</th>
               <th class="text-center col-sticky-right" title="Jumlah invoice aktif yang terhubung ke kontrak ini.">Jml Invoice</th>
             </tr>
           </thead>
@@ -336,42 +414,48 @@
               {% set belum_ppn = c.sisa_ppn|float %}
               {% set hutang_dpp = c.sisa_hutang|float %}
               {% set hutang_ppn = c.sisa_hutang_ppn|float %}
+              {# Retensi = uang yang ditahan dari tagihan; sudah termasuk di
+                 sisa_hutang (bukan utang tambahan), jadi hanya jadi keterangan. #}
+              {% set ret_dpp = c.retensi|float %}
               <td class="col-sticky-left" data-type="num" data-v="{{ loop.index }}">
                 <span class="row-num">{{ loop.index }}</span>
               </td>
               <td class="col-sticky-left-2">
                 <div class="kc-vend">
-                  <div class="kc-vend-name" title="{{ c.vendor }}">{% if c.vendor %}<a href="{{ url_for('contract.contract_detail', contract_id=c.id) }}">{{ c.vendor }}</a>{% else %}Vendor belum diisi <span class="ds-badge ds-badge-amber" style="font-size: 0.66rem;vertical-align:middle"><i class="bi bi-exclamation-triangle"></i> lengkapi</span>{% endif %}</div>
-                  <div class="kc-no" title="{{ c.no_kontrak }}"><a href="{{ url_for('contract.contract_detail', contract_id=c.id) }}">{{ c.no_kontrak }}</a></div>
+                  <div class="kc-vend-name" title="{{ c.vendor }}">{% if c.vendor %}<a href="{{ url_for('contract.contract_detail', contract_id=c.id) }}" target="_blank" rel="noopener">{{ c.vendor }}</a>{% else %}Vendor belum diisi <span class="ds-badge ds-badge-amber" style="font-size: 0.66rem;vertical-align:middle"><i class="bi bi-exclamation-triangle"></i> lengkapi</span>{% endif %}</div>
+                  <div class="kc-no" title="{{ c.no_kontrak }}"><a href="{{ url_for('contract.contract_detail', contract_id=c.id) }}" target="_blank" rel="noopener">{{ c.no_kontrak }}</a></div>
                 </div>
               </td>
               <td class="kc-item" title="{{ c.item_pekerjaan or '' }}">{{ c.item_pekerjaan or '—' }}</td>
               <td class="text-center kc-metode">{{ c.metode_pembayaran or '—' }}</td>
-              <td class="cell-money">{{ (c.nilai_dpp or 0)|money }}</td>
-              <td class="cell-money">{{ c.tertagih|money }}</td>
-              <td class="cell-money{% if (c.dibayar or 0) > eps %} text-danger{% endif %}"{% if (c.dibayar or 0) > eps %} style="font-weight:700"{% endif %}>{{ c.dibayar|money }}</td>
+              <td class="cell-money" data-v="{{ c.nilai_dpp or 0 }}">{{ (c.nilai_dpp or 0)|money }}</td>
+              <td class="cell-money" data-v="{{ c.tertagih or 0 }}">{{ c.tertagih|money }}</td>
+              <td class="cell-money{% if (c.dibayar or 0) > eps %} text-danger{% endif %}" data-v="{{ c.dibayar or 0 }}"{% if (c.dibayar or 0) > eps %} style="font-weight:700"{% endif %}>{{ c.dibayar|money }}</td>
               <td class="kc-prog">
                 {{ pay_bar(c.progres if c.nilai_dpp and c.nilai_dpp > 0 else none,
                            c.over,
                            'Progres pembayaran DPP ' ~ c.no_kontrak,
                            'DPP Kontrak belum diisi.') }}
               </td>
-              <td class="cell-money">{{ (c.nilai_ppn or 0)|money }}</td>
-              <td class="cell-money">{{ c.tertagih_ppn|money }}</td>
-              <td class="cell-money{% if (c.dibayar_ppn or 0) > eps %} text-danger{% endif %}"{% if (c.dibayar_ppn or 0) > eps %} style="font-weight:700"{% endif %}>{{ c.dibayar_ppn|money }}</td>
+              <td class="cell-money" data-v="{{ c.nilai_ppn or 0 }}">{{ (c.nilai_ppn or 0)|money }}</td>
+              <td class="cell-money" data-v="{{ c.tertagih_ppn or 0 }}">{{ c.tertagih_ppn|money }}</td>
+              <td class="cell-money{% if (c.dibayar_ppn or 0) > eps %} text-danger{% endif %}" data-v="{{ c.dibayar_ppn or 0 }}"{% if (c.dibayar_ppn or 0) > eps %} style="font-weight:700"{% endif %}>{{ c.dibayar_ppn|money }}</td>
               <td class="kc-prog">
-                {{ pay_bar(c.progres_ppn if c.nilai_ppn and c.nilai_ppn > 0 else none,
+                {# PPN 0% / kosong = kontrak memang tidak dikenai PPN → progres
+                   0%. Tanpa peringatan "belum diisi": kolom PPN kosong bukan
+                   masalah data yang perlu ditindak di halaman ini. #}
+                {{ pay_bar(c.progres_ppn if c.nilai_ppn and c.nilai_ppn > 0 else 0,
                            c.over_ppn,
                            'Progres pembayaran PPN ' ~ c.no_kontrak,
-                           'PPN Kontrak belum diisi.') }}
+                           '') }}
               </td>
               {# Belum ditagih: netral (abu). Ini pekerjaan yang belum ditagih,
                  bukan hutang, jadi tidak diberi warna peringatan. Nilai
                  negatif (menagih melebihi kontrak) tetap ditandai merah. #}
-              <td class="cell-money kc-belum{% if belum_dpp < -eps %} text-danger{% endif %}" style="font-weight:600">{{ (0 if belum_dpp|abs <= eps else belum_dpp)|money }}</td>
-              <td class="cell-money kc-sisa{% if hutang_dpp > eps %} kc-owe{% endif %}{% if hutang_dpp > eps %} text-danger{% elif hutang_dpp < -eps %} text-danger{% else %} text-success{% endif %}" style="font-weight:700">{{ (0 if hutang_dpp|abs <= eps else hutang_dpp)|money }}</td>
-              <td class="cell-money kc-belum{% if belum_ppn < -eps %} text-danger{% endif %}" style="font-weight:600">{{ (0 if belum_ppn|abs <= eps else belum_ppn)|money }}</td>
-              <td class="cell-money kc-sisa{% if hutang_ppn > eps %} kc-owe{% endif %}{% if hutang_ppn > eps %} text-danger{% elif hutang_ppn < -eps %} text-danger{% else %} text-success{% endif %}" style="font-weight:700">{{ (0 if hutang_ppn|abs <= eps else hutang_ppn)|money }}</td>
+              <td class="cell-money kc-belum{% if belum_dpp < -eps %} text-danger{% endif %}" data-v="{{ belum_dpp }}" style="font-weight:600">{{ (0 if belum_dpp|abs <= eps else belum_dpp)|money }}</td>
+              <td class="cell-money kc-sisa{% if hutang_dpp > eps %} kc-owe{% endif %}{% if hutang_dpp > eps %} text-danger{% elif hutang_dpp < -eps %} text-danger{% else %} text-success{% endif %}" data-v="{{ hutang_dpp }}" style="font-weight:700">{{ (0 if hutang_dpp|abs <= eps else hutang_dpp)|money }}{% if ret_dpp > eps %}<span class="kc-cell-note" title="Dari jumlah ini, {{ ret_dpp|money }} adalah retensi yang ditahan (kolom POT. RETENSI pada invoice). Retensi bukan utang yang menunggu dibayar sekarang — dibayar setelah masa retensi.">termasuk retensi {{ ret_dpp|money }}</span>{% endif %}</td>
+              <td class="cell-money kc-belum{% if belum_ppn < -eps %} text-danger{% endif %}" data-v="{{ belum_ppn }}" style="font-weight:600">{{ (0 if belum_ppn|abs <= eps else belum_ppn)|money }}</td>
+              <td class="cell-money kc-sisa{% if hutang_ppn > eps %} kc-owe{% endif %}{% if hutang_ppn > eps %} text-danger{% elif hutang_ppn < -eps %} text-danger{% else %} text-success{% endif %}" data-v="{{ hutang_ppn }}" style="font-weight:700">{{ (0 if hutang_ppn|abs <= eps else hutang_ppn)|money }}</td>
               {% set tc = c.termin_cocok %}
               <td class="text-center kc-termin">
                 {% if not tc or not tc.ada_jadwal %}
@@ -392,13 +476,39 @@
             </tr>
             {% endfor %}
           </tbody>
+          {# Subtotal = Σ kolom tabel untuk tipe kontrak yang aktif. Angkanya
+             berasal dari summary (basis sama dengan kolom: nilai_dpp/nilai_ppn),
+             jadi tidak dihitung ulang di sini dan tidak perlu JS. Kolom yang
+             tidak dijumlahkan (progres %, termin) dibiarkan kosong. #}
+          <tfoot>
+            <tr>
+              <td></td>
+              <td><span class="dt-foot-lbl">SUBTOTAL</span></td>
+              <td></td>
+              <td></td>
+              <td class="cell-money">{{ summary.total_dpp|money }}</td>
+              <td class="cell-money">{{ summary.total_tertagih|money }}</td>
+              <td class="cell-money">{{ summary.total_dibayar|money }}</td>
+              <td></td>
+              <td class="cell-money">{{ summary.total_ppn|money }}</td>
+              <td class="cell-money">{{ summary.total_tertagih_ppn|money }}</td>
+              <td class="cell-money">{{ summary.total_dibayar_ppn|money }}</td>
+              <td></td>
+              <td class="cell-money">{{ summary.total_belum_ditagih|money }}</td>
+              <td class="cell-money">{{ summary.total_sisa_hutang|money }}</td>
+              <td class="cell-money">{{ summary.total_belum_ditagih_ppn|money }}</td>
+              <td class="cell-money">{{ summary.total_sisa_hutang_ppn|money }}</td>
+              <td></td>
+              <td></td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </div>
     {% else %}
     <div class="empty-state">
       <i class="bi bi-file-earmark-text"></i>
-      <h6>Belum Ada Kontrak</h6>
+      <h6>Belum Ada Kontrak {{ tipe_kontrak }}</h6>
       <p class="text-muted">
         Buka menu "Import Kontrak" untuk memuat daftar kontrak dari procurement.
       </p>
@@ -408,6 +518,28 @@
 </div>
 
 <script>
+// ── Subtotal footer (mengikuti filter) ──
+// Sama seperti Daftar Invoice: jumlahkan SEMUA baris yang lolos filter (lintas
+// halaman), bukan hanya halaman aktif. Kolom uang dipetakan per indeks sel
+// karena kolom progres (%) dan termin tidak dijumlahkan.
+var KC_MONEY_COLS = [4, 5, 6, 8, 9, 10, 12, 13, 14, 15];
+function updateFootTotals() {
+  var table = document.getElementById('kcTable');
+  if (!table || !table.tFoot) return;
+  var foot = table.tFoot.rows[0];
+  var sums = KC_MONEY_COLS.map(function () { return 0; });
+  document.querySelectorAll('#kcBody tr').forEach(function (tr) {
+    if (tr.dataset.filterPass === '0') return;
+    KC_MONEY_COLS.forEach(function (ci, k) {
+      var v = parseFloat(tr.cells[ci] && tr.cells[ci].dataset.v);
+      if (!isNaN(v)) sums[k] += v;
+    });
+  });
+  KC_MONEY_COLS.forEach(function (ci, k) {
+    var s = sums[k];
+    foot.cells[ci].textContent = (s >= 0 ? Math.round(s) : -Math.round(-s)).toLocaleString('id-ID');
+  });
+}
 function filterRows() {
   var inp = document.getElementById('kcSearch');
   if (!inp) return;
@@ -443,6 +575,7 @@ function filterRows() {
   if (el) el.textContent = anyFilter ? shown + ' dari ' + rows.length + ' kontrak' : '';
   var clr = document.getElementById('kcSearchClear');
   if (clr) clr.hidden = !q;
+  updateFootTotals();
 }
 document.getElementById('kcSearch')?.addEventListener('input', filterRows);
 document.getElementById('filterVendor')?.addEventListener('change', filterRows);
@@ -450,9 +583,48 @@ document.getElementById('filterStatus')?.addEventListener('change', filterRows);
 document.getElementById('filterMetode')?.addEventListener('change', filterRows);
 // Tombol X dibersihkan oleh handler generik di partials/_search_box.html
 // (klik → kosongkan input → dispatch 'input' → filterRows() ikut jalan).
+// Nilai dropdown selalu mengikuti URL (Material/Jasa) — bukan nilai yang
+// dipulihkan browser — supaya pilihan tidak memantul balik setelah reload.
+function syncTipeSelect() {
+  var s = document.getElementById('tipeKontrakSel');
+  if (!s) return;
+  s.value = new URLSearchParams(location.search).get('tipe') === 'Jasa' ? 'Jasa' : 'Material';
+}
+syncTipeSelect();
+window.addEventListener('pageshow', syncTipeSelect);
 // Re-init pada full load & setiap HTMX swap (konten di-swap tanpa reload penuh).
 if (window.onPageReady) onPageReady(filterRows);
 else document.addEventListener('DOMContentLoaded', filterRows);
+// ── Perbesar kartu tabel (overlay dalam halaman, BUKAN fullscreen browser) ──
+// Kelas .is-expanded yang membuat kartu menutup layar; tombol yang sama atau
+// Esc menutupnya. Tidak memakai Fullscreen API supaya tab browser lain tetap
+// bisa dibuka sementara tabel diperbesar.
+var kcCard = document.querySelector('.kc-page');
+var kcFullBtn = document.getElementById('kcFullBtn');
+var kcHomeParent = kcCard && kcCard.parentElement;
+var kcHomeNext = kcCard && kcCard.nextElementSibling;
+function kcSetExpanded(on) {
+  // Kartu dipindah ke <body> selama diperbesar: .kc-wrap punya animasi
+  // (fill-mode both) yang transform-nya bikin position:fixed mengacu ke wrap,
+  // bukan ke viewport.
+  if (on && kcCard.parentElement !== document.body) document.body.appendChild(kcCard);
+  else if (!on && kcCard.parentElement !== kcHomeParent) kcHomeParent.insertBefore(kcCard, kcHomeNext);
+  kcCard.classList.toggle('is-expanded', on);
+  // Latar gelap (body::after) dinyalakan bersama overlay-nya.
+  document.body.classList.toggle('kc-expanded', on);
+  kcFullBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  kcFullBtn.querySelector('i').className = on ? 'bi bi-fullscreen-exit' : 'bi bi-arrows-fullscreen';
+  kcFullBtn.querySelector('.kc-full-lbl').textContent = on ? 'Tutup' : 'Perbesar';
+  if (!on) kcFullBtn.focus();
+}
+if (kcFullBtn && kcCard) {
+  kcFullBtn.addEventListener('click', function () {
+    kcSetExpanded(!kcCard.classList.contains('is-expanded'));
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && kcCard.classList.contains('is-expanded')) kcSetExpanded(false);
+  });
+}
 // Sinkronkan badge sidebar Progress Kontrak (di luar #mainContent) saat halaman
 // ini tampil, agar tanda seru akurat tanpa menunggu reload penuh.
 if (window.onPageReady) onPageReady(function () { if (window.refreshPoBadge) window.refreshPoBadge(); });

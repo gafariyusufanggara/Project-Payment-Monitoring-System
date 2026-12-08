@@ -68,7 +68,7 @@ def import_excel():
         return redirect(url_for('import.import_page'))
 
     sheet_name = request.form.get('sheet_name', '')
-    start_row = int(request.form.get('start_row', 3))
+    start_row = int(request.form.get('start_row') or 10)
 
     try:
         wb = openpyxl.load_workbook(file, data_only=True)

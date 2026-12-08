@@ -1,7 +1,7 @@
 ---
-description: "Audit existing UI for slop, hierarchy, spacing, type, colour, a11y and performance, with real screenshots at four viewports. Reports findings ranked by severity. Use when a UI looks off, feels generated, or before shipping a page."
+description: "Audit existing UI for visual quality, accessibility, and performance. Scope browser checks and screenshot evidence to the target and its risk. Reports findings by severity."
 agent: ui-designer
-subtask: false
+subagent: false
 ---
 
 Audit only. Do not rewrite unless the user asks for the fix afterwards.
@@ -20,23 +20,25 @@ Framework, Tailwind version, tokens, component library, dark mode
 
 ### 2. Deterministic pass
 
-```bash
-node .opencode/skills/hallmark/scripts/sloplint.mjs <target> --render
-```
-
-If the target is a dev-server route rather than a file:
+For web, decide once whether to render **before** running `qa-gate`: reuse an
+explicit choice, otherwise ask. Reuse valid evidence that covers the audit
+scope. If a new run is needed, use the applicable command:
 
 ```bash
-node .opencode/skills/hallmark/scripts/sloplint.mjs --url <url> --render
+rtk node .opencode/scripts/qa-gate.mjs <target> --no-status
+rtk node .opencode/scripts/qa-gate.mjs <ui-dir> --url <preview-url> --no-status
+rtk node .opencode/scripts/qa-gate.mjs <target> --static --no-status
 ```
 
-For exported HTML/CSS, add the independent second opinion:
+Use the preview URL for served routes; if rendering was declined, use only the
+`--static` form, skip step 4, and report "not visually verified". All audit runs
+keep the built-in app scope and leave `.opencode/gate-status.json` untouched.
+Diagnostics neither update release evidence nor grant a waiver. Raw `sloplint`
+is only for debugging the linter. For native, skip web commands and use G6b
+device checks if requested.
 
-```bash
-npx -y @gessobuild/anti-slop check <target> --json
-```
-
-Report raw counts: FAIL, REFLEX, WARN.
+For exported HTML/CSS, use the optional second opinion in `DESIGN_LAW.md` only
+if it can resolve a finding. Report raw counts: FAIL, REFLEX, WARN.
 
 ### 3. Seven-view walk (refactoring-ui)
 
@@ -52,19 +54,22 @@ In causal order, reading `.opencode/skills/refactoring-ui/references/`:
 
 ### 4. Real rendering
 
-**Ask the user first.** Browser verification takes time. If declined, record
-`WAIVED G5/G6`, report the static findings only, and state "not visually
-verified".
+For native or declined web rendering, skip this step and report the scope
+actually checked. Otherwise use G5 to select affected routes, interactions
+and relevant widths from the live `qa-viewports.mjs` policy. A broad audit of
+new layouts may need full coverage; an isolated audit need not sweep every
+breakpoint. Inspect overflow, focus, layout and promotional hero fit where
+relevant. Reuse valid evidence and check only gaps. Render evidence proves
+nothing about interactions by itself. Save screenshots only when useful or
+required.
 
-`playwright-cli` CLI: 320 / 768 / 1280 / 1440, screenshot each. Look for horizontal
-scroll, heading overflow, hero not fitting, focus invisible, misaligned grid.
-
-`chrome-devtools` MCP against the production/preview server: console errors,
-network 404s, a11y critical, LCP, CLS.
+If accessibility or performance is in scope, reuse applicable `qa-perf`
+results or run the relevant checks on a production preview. Use Chrome DevTools
+only for unresolved gaps or runtime diagnosis. Report unmeasured checks as such.
 
 ### 5. Judge
 
-Apply the anti-slop test from `.opencode/sops/DESIGN.md`:
+Apply the anti-slop test from `.opencode/sops/DESIGN_LAW.md`:
 - Could the theme be guessed from the category alone?
 - Does it survive the squint test?
 - Could any product own this, or is it generic?
@@ -73,7 +78,7 @@ Apply the anti-slop test from `.opencode/sops/DESIGN.md`:
 
 ```
 ## Verdict
-<one line: passes floor / fails floor / passes floor but generic>
+<one line: findings and scope checked; say static-only/unverified where applicable>
 
 ## Blocking
 - [<rule id or gate>] <issue> — <evidence: file:line or screenshot> — <fix>
@@ -85,10 +90,11 @@ Apply the anti-slop test from `.opencode/sops/DESIGN.md`:
 - ...
 
 ## Numbers
-sloplint: N FAIL / N REFLEX / N WARN
+qa-gate: N FAIL / N REFLEX / N WARN
 a11y: N critical
 LCP: x.x s   CLS: 0.0x
-Screenshots: <paths>
+Browser/visual: <target, browser, viewport, checks, result, limitations>
+Screenshots: <paths if captured>
 ```
 
 Rank by severity, most damaging first. Every finding cites evidence. If the UI

@@ -1,6 +1,6 @@
 // graphify auto-update — runs `graphify update .` after file edits.
 // Debounced so a burst of edits produces one update, and flushed on session idle.
-// No-ops when the project has no graph (graphify-out/graph.json).
+// No-ops unless the project has an existing graph and a configured .graphifyignore.
 //
 // This is NOT a duplicate of the global graphify plugin in
 // ~/.config/opencode/plugins/graphify.js. The two split the work:
@@ -22,6 +22,7 @@
 import { existsSync } from "fs"
 import { join } from "path"
 import { spawn } from "child_process"
+import { graphifyIgnoreIssue } from "../scripts/graphify-ignore.mjs"
 
 const EDIT_TOOLS = new Set(["edit", "write", "patch", "multiedit", "apply_patch"])
 const DEBOUNCE_MS = 1500
@@ -71,7 +72,7 @@ export default {
 
     const run = async () => {
       timer = null
-      if (!existsSync(graph)) {
+      if (!existsSync(graph) || graphifyIgnoreIssue(directory)) {
         dirty = false
         return
       }

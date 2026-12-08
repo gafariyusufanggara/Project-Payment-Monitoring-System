@@ -69,9 +69,16 @@ async function shoot(page, file, tag, fullPage) {
 }
 
 export async function renderCheck(htmlFiles, metaIn) {
+  SHOTS.length = 0;
   const failed = [];
   const meta = { genre: null, postureByFile: {}, heroPostureByFile: {}, photoShapeByFile: {}, jobByFile: {}, stage: 'page', scope: 'page', before: false, ...(metaIn || {}) };
   const heroOnly = meta.stage === 'hero';
+  const configuredMin = Number(process.env.OPENCODE_QA_DESKTOP_MIN);
+  const desktopOnly = meta.scope === 'app' && Number.isInteger(configuredMin) && configuredMin >= 1024 && configuredMin <= 1440;
+  const foldWidth = desktopOnly ? Math.max(1280, configuredMin) : 1280;
+  const widths = desktopOnly
+    ? [...new Set([configuredMin, foldWidth, ...(heroOnly ? [] : WIDTHS.filter((width) => width >= configuredMin))])].sort((a, b) => a - b)
+    : heroOnly ? [375, 1280] : WIDTHS;
   SHOT_DIR = meta.before ? 'before' : 'shots';
   const inventories = {};
   let puppeteer = null;
@@ -123,6 +130,7 @@ export async function renderCheck(htmlFiles, metaIn) {
         page.on('requestfailed', (r) => { if (['stylesheet', 'font'].includes(r.resourceType())) lost.add(lostName(r.url())); });
         page.on('response', (r) => { try { if (r.status() >= 400 && ['stylesheet', 'font'].includes(r.request().resourceType())) lost.add(lostName(r.url())); } catch {} });
         await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]).catch(() => {});
+        if (desktopOnly) await page.setViewport({ width: foldWidth, height: 800 });
         const nav = await page.goto(isUrl(file) ? file : pathToFileURL(file).href, { waitUntil: isUrl(file) ? 'networkidle0' : 'load', timeout: 30000 }).then((r) => ({ r }), (e) => ({ e }));
         if (nav.e && !/timeout/i.test(nav.e.message)) throw nav.e;
         if (nav.r && isUrl(file) && !nav.r.ok() && nav.r.status() !== 304) throw new Error(`HTTP ${nav.r.status()} from ${file}`);
@@ -146,15 +154,15 @@ export async function renderCheck(htmlFiles, metaIn) {
         }
         const pageMeta = { genre: meta.genre, posture: meta.postureByFile[file] || 'restrained' };
         const prefix = heroOnly ? 'hero-' : '';
-        for (const width of heroOnly ? [375, 1280] : WIDTHS) {
+        for (const width of widths) {
           await page.setViewport({ width, height: width === 375 && heroOnly ? 812 : 800 });
           await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
           await frames(page);
-          if (width === 1280) await shoot(page, file, `${prefix}1280x800`, false);
+          if (width === foldWidth) await shoot(page, file, `${prefix}${foldWidth}x800`, false);
           if (width === 375 && !heroOnly) { await settleImages(page); await frames(page); }
           if (width === 375) await shoot(page, file, heroOnly ? 'hero-375x812' : '375', !heroOnly);
-          if (!heroOnly && (width === 375 || width === 1280)) for (const f of await page.evaluate(lineBreaks).catch(() => [])) findings.push({ ...f, file, line: 1 });
-          const res = await page.evaluate(observe, width === 1280, pageMeta);
+          if (!heroOnly && (width === 375 || width === foldWidth)) for (const f of await page.evaluate(lineBreaks).catch(() => [])) findings.push({ ...f, file, line: 1 });
+          const res = await page.evaluate(observe, width === foldWidth, pageMeta);
           const measured = new Map();
           for (const f of res) {
             if (f.probe == null) continue;
@@ -202,7 +210,7 @@ export async function renderCheck(htmlFiles, metaIn) {
           }
           if (bare.length) findings.push({ gate: '26a', grade: 'FAIL', file, line: 1, evidence: `[1440px] nothing shows keyboard focus on ${bare.join(', ')}`, fix: 'Give every control a :focus-visible ring; never remove an outline without putting one back' });
         }
-        if (!heroOnly) {
+        if (!heroOnly && !desktopOnly) {
           await page.setViewport({ width: 1440, height: 900 });
           await frames(page);
           await page.evaluate(() => {
@@ -240,7 +248,8 @@ export async function renderCheck(htmlFiles, metaIn) {
   } finally {
     await browser.close().catch(() => {});
   }
-  if (SHOTS.length) console.error(heroOnly ? `render tier: ${SHOTS.length} hero screenshots in ${dirname(SHOTS[0])} (1280x800, 1440x900, 1920x1080 and 375x812 first screens)` : `render tier: ${SHOTS.length} screenshots in ${dirname(SHOTS[0])} (1280x800, 1440x900, 1920x1080 folds; 1440 and 375 full pages)`);
+  if (SHOTS.length && desktopOnly) console.error(`render tier: ${SHOTS.length} desktop screenshots in ${dirname(SHOTS[0])} (minimum ${configuredMin}px)`);
+  else if (SHOTS.length) console.error(heroOnly ? `render tier: ${SHOTS.length} hero screenshots in ${dirname(SHOTS[0])} (1280x800, 1440x900, 1920x1080 and 375x812 first screens)` : `render tier: ${SHOTS.length} screenshots in ${dirname(SHOTS[0])} (1280x800, 1440x900, 1920x1080 folds; 1440 and 375 full pages)`);
 
   const seen = new Set();
   const kept = findings.filter((f) => {
@@ -264,7 +273,10 @@ export function writeCompare(targets, note) {
   const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const made = [];
   for (const [dir, slugs] of groups) {
-    const has = (side, slug, tag) => existsSync(join(dir, side, `${slug}-${tag}.png`));
+    const has = (side, slug, tag) => {
+      const shot = join(dir, side, `${slug}-${tag}.png`);
+      return side === 'shots' ? SHOTS.some((path) => resolve(path) === resolve(shot)) : existsSync(shot);
+    };
     const pages = slugs.filter((x) => has('before', x, '1440x900') && has('shots', x, '1440x900'));
     if (!pages.length) continue;
     const pair = (slug, tag, label, cls) => (has('before', slug, tag) && has('shots', slug, tag) ? `<div class="pair ${cls}"><figure><img src="before/${esc(slug)}-${tag}.png" alt="${esc(slug)} before, ${label}"><figcaption>Before, ${label}</figcaption></figure><figure><img src="shots/${esc(slug)}-${tag}.png" alt="${esc(slug)} after, ${label}"><figcaption>After, ${label}</figcaption></figure></div>` : '');
@@ -492,12 +504,12 @@ function observe(checkFold, meta) {
       }
       const fold = 800;
       if (hr.bottom > fold || hr.top < 0) {
-        push('44b', 'FAIL', `h1 crosses the 1280x800 fold (bottom ${Math.round(hr.bottom)}px)`,
+        push('44b', 'FAIL', `h1 crosses the ${window.innerWidth}x800 fold (bottom ${Math.round(hr.bottom)}px)`,
           'Right-size the display clamp to the fold');
       } else if (cta) {
         const cr = cta.getBoundingClientRect();
         if (cr.bottom > fold) {
-          push('44b', 'FAIL', `primary CTA below the 1280x800 fold (bottom ${Math.round(cr.bottom)}px)`,
+          push('44b', 'FAIL', `primary CTA below the ${window.innerWidth}x800 fold (bottom ${Math.round(cr.bottom)}px)`,
             'Trim hero padding so the CTA fits the fold');
         }
       }

@@ -5,11 +5,11 @@
 # Playwright browsers, and the vendored skills.
 #
 # Usage:
-#   powershell -NoProfile -File .opencode\scripts\bootstrap-windows.ps1
-#   powershell -NoProfile -File .opencode\scripts\bootstrap-windows.ps1 -DryRun
-#   powershell -NoProfile -File .opencode\scripts\bootstrap-windows.ps1 -TavilyKey "tvly-..."
-#   powershell -NoProfile -File .opencode\scripts\bootstrap-windows.ps1 -SkipBrowsers -SkipSkills
-#   powershell -NoProfile -File .opencode\scripts\bootstrap-windows.ps1 -Project "C:\dev\my-app"
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .opencode\scripts\bootstrap-windows.ps1
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .opencode\scripts\bootstrap-windows.ps1 -DryRun
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .opencode\scripts\bootstrap-windows.ps1 -TavilyKey "tvly-..."
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .opencode\scripts\bootstrap-windows.ps1 -SkipBrowsers -SkipSkills
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .opencode\scripts\bootstrap-windows.ps1 -Project "C:\dev\my-app"
 #
 # -Project copies the SOP into that folder and sets it up in one pass.
 # -SkipProject leaves the project copy for later.
@@ -431,14 +431,6 @@ foreach ($p in $desiredPlugins) {
   elseif ($inOther) { Ok "plugin present in the other config file: $p" }
   else { $pluginList += $p; $changed = $true; Ok "plugin added: $p" }
 }
-# drop any retired plugin entries (opencode-power-pack) that are still listed
-foreach ($stale in @('opencode-power-pack')) {
-  if ($pluginList | Where-Object { $_ -like "*$stale*" }) {
-    $pluginList = @($pluginList | Where-Object { $_ -notlike "*$stale*" })
-    $changed = $true
-    Ok "plugin removed: $stale"
-  }
-}
 if (-not $DryRun -and $pluginList.Count -gt 0) { Set-Prop $cfg 'plugins' $pluginList }
 
 $mcp = Get-Prop $cfg 'mcp'
@@ -672,10 +664,10 @@ Step 'Skills'
 if ($SkipSkills) {
   Warn 'skipped (-SkipSkills)'
 } else {
-  Write-Host '       skills are project-local; nothing to install globally' -ForegroundColor DarkGray
+  Write-Host '       vendored skills stay project-local; installing template global skills' -ForegroundColor DarkGray
   $globalSkillDir = Join-Path $userHome '.config\opencode\skills'
   if (Test-Path $globalSkillDir) {
-    $vendored = @('design-taste', 'hallmark', 'i-have-adhd', 'refactoring-ui')
+    $vendored = @('design-taste', 'hallmark', 'i-have-adhd', 'refactoring-ui', 'design-md')
     $stale = @()
     foreach ($v in $vendored) {
       if (Test-Path (Join-Path $globalSkillDir $v)) { $stale += $v }
@@ -695,6 +687,27 @@ if ($SkipSkills) {
   } else {
     Ok 'no global skills folder to clean'
   }
+
+  # Install the template's global skills into ~/.config/opencode/skills/.
+  # These are reusable across every project and carry no project-relative paths,
+  # so they belong in the global layer. The source lives in
+  # .opencode/global-skills/ and is never copied into a project.
+  $globalSkillsSrc = Join-Path (Split-Path -Parent $PSScriptRoot) 'global-skills'
+  if (Test-Path $globalSkillsSrc) {
+    foreach ($skill in Get-ChildItem $globalSkillsSrc -Directory) {
+      $dest = Join-Path $globalSkillDir $skill.Name
+      if ($DryRun) {
+        Write-Host "       DRY: install global skill $($skill.Name) -> $dest" -ForegroundColor DarkGray
+      } else {
+        if (-not (Test-Path $globalSkillDir)) { New-Item -ItemType Directory -Path $globalSkillDir -Force | Out-Null }
+        if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+        Copy-Item $skill.FullName $dest -Recurse -Force
+        Ok "global skill installed: $($skill.Name)"
+      }
+    }
+  } else {
+    Write-Host '       no .opencode/global-skills/ to install' -ForegroundColor DarkGray
+  }
 }
 
 # ------------------------------------------------------------- first project
@@ -702,24 +715,23 @@ if ($SkipSkills) {
 # with -SkipProject, or pass -Project "C:\dev\my-app" to do it automatically.
 Step 'First project'
 
+$copySucceeded = $false
 if ($SkipProject) {
   Warn 'skipped (-SkipProject)'
 } elseif ($Project) {
-  if (-not (Test-Path $Project)) {
-    if ($DryRun) { Write-Host "       DRY: create $Project" -ForegroundColor DarkGray }
-    else { New-Item -ItemType Directory -Path $Project -Force | Out-Null }
-  }
   $copier = Join-Path $PSScriptRoot 'copy-to-project.ps1'
-  if (-not (Test-Path $copier)) {
-    Warn 'copy-to-project.ps1 not found'
+  if (-not (Test-Path $copier -PathType Leaf)) {
+    Bad 'copy-to-project.ps1 not found'
   } elseif ($DryRun) {
     Write-Host "       DRY: copy-to-project.ps1 -Destination `"$Project`"" -ForegroundColor DarkGray
   } else {
     $copyArgs = @('-Destination', $Project)
     if ($Force) { $copyArgs += '-Force' }
     & powershell -NoProfile -ExecutionPolicy Bypass -File $copier @copyArgs
-    if ($LASTEXITCODE -eq 0) { Ok "SOP copied to $Project" }
-    else { Warn "copy-to-project.ps1 returned a non-zero exit code" }
+    if ($LASTEXITCODE -eq 0) {
+      $copySucceeded = $true
+      Ok "SOP copied to $Project"
+    } else { Bad "copy-to-project.ps1 exited $LASTEXITCODE" }
   }
 } else {
   Info 'no -Project given; skipping the project copy'
@@ -729,23 +741,33 @@ if ($SkipProject) {
 # --------------------------------------------------------------------- verify
 Step 'Verification'
 
-if (-not (Test-Path (Join-Path $PSScriptRoot 'check-setup.ps1'))) {
-  Warn 'check-setup.ps1 not found'
+$checker = Join-Path $PSScriptRoot 'check-setup.ps1'
+if (-not (Test-Path $checker -PathType Leaf)) {
+  Bad 'check-setup.ps1 not found'
 } elseif ($DryRun) {
-  Write-Host "       DRY: check-setup.ps1" -ForegroundColor DarkGray
+  Info 'DRY: check-setup.ps1'
 } else {
-  & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'check-setup.ps1')
+  if ($Project -and -not $SkipProject -and $copySucceeded) {
+    $checker = Join-Path $Project '.opencode\scripts\check-setup.ps1'
+  }
+  & powershell -NoProfile -ExecutionPolicy Bypass -File $checker
+  if ($LASTEXITCODE -ne 0) { Bad "check-setup.ps1 exited $LASTEXITCODE" }
 }
 
 Write-Host ''
-if ($fail -eq 0) {
-  Write-Host 'Bootstrap finished. Close and reopen the terminal, then restart opencode.' -ForegroundColor Green
-} else {
+if ($fail -gt 0) {
   Write-Host "Bootstrap finished with $fail failure(s) and $warn warning(s). Fix the [FAIL] lines above." -ForegroundColor Yellow
+  exit 1
 }
+if ($DryRun) {
+  Write-Host "Bootstrap dry run finished with $warn warning(s). No changes made." -ForegroundColor Green
+  exit 0
+}
+Write-Host 'Bootstrap finished. Close and reopen the terminal, then restart opencode.' -ForegroundColor Green
 Write-Host ''
 Write-Host 'Next:' -ForegroundColor Cyan
 Write-Host '  1. Restart opencode'
 Write-Host '  2. Copy the template into a project:'
 Write-Host "     powershell -NoProfile -File `"$PSScriptRoot\copy-to-project.ps1`" -Destination `"C:\dev\my-app`""
 Write-Host '  3. In the project: /stack, then edit PROJECT_NAME in AGENTS.md'
+exit 0

@@ -122,7 +122,7 @@ topbar_title %}Import Kontrak{% endblock %} {% block topbar_badges %}
         <div class="imp-step">
           <label class="imp-step-label" for="sheetName">
             <span class="step-num" aria-hidden="true">3</span>
-            <span>Sheet Name</span>
+            <span>Nama Sheet</span>
           </label>
           <div class="input-group">
             <input
@@ -146,6 +146,30 @@ topbar_title %}Import Kontrak{% endblock %} {% block topbar_badges %}
           <div class="form-text" id="sheetHelp">Klik List Sheets setelah memilih file, atau kosongkan untuk deteksi otomatis.</div>
         </div>
 
+        <!-- Step 4: Data Start Row -->
+        <div class="imp-step">
+          <label class="imp-step-label" for="startRow">
+            <span class="step-num" aria-hidden="true">4</span>
+            <span>Data Mulai dari Baris</span>
+          </label>
+          <input
+            type="number"
+            class="form-control"
+            name="start_row"
+            id="startRow"
+            value="3"
+            min="1"
+            max="100"
+            inputmode="numeric"
+            style="max-width: 120px"
+          />
+          <div class="form-text">
+            Baris tempat <strong>header</strong> kontrak dimulai. Header tetap
+            dikenali dari nama kolomnya, jadi judul/catatan di atas baris ini
+            tidak ikut terbaca. Default = <strong>3</strong>.
+          </div>
+        </div>
+
         <!-- Info Aturan -->
         <div class="mapping-info">
           <div class="mapping-info__title">
@@ -160,7 +184,8 @@ topbar_title %}Import Kontrak{% endblock %} {% block topbar_badges %}
             (<strong>Total Termin (Rp)</strong>) tetap dikenali.
           </p>
           <div class="col-list">
-            <code>No PO</code>, <code>Vendor</code>,
+            <code>Prioritas</code>, <code>No PO</code>,
+            <code>Vendor</code>,
             <code>Tipe Kontrak</code>, <code>Nilai Kontrak</code>,
             <code>Tgl Kontrak Mulai</code>, <code>Tgl Kontrak Selesai</code>,
             <code>Metode Penetapan Nilai Kontrak</code>, <code>PPN (%)</code>,
@@ -169,7 +194,14 @@ topbar_title %}Import Kontrak{% endblock %} {% block topbar_badges %}
             <code>Nilai PPN Termin</code>,
             <code>Durasi Termin Pembayaran (Hari)</code>
           </div>
-          <p class="mt-2 mb-0">
+          <p class="mt-2">
+            <strong>Prioritas:</strong> isi kolom <code>Prioritas</code> dengan
+            <strong>*</strong> untuk vendor prioritas (cukup di baris pertama
+            kontrak); kosongkan bila bukan. Kolom ini yang menggerakkan filter
+            <strong>Hanya Vendor Prioritas</strong> dan penanda
+            <strong>&#9733;</strong> di Data Invoice.
+          </p>
+          <p class="mb-0">
             <strong>1 baris = 1 termin.</strong> Import ini akan
             <strong>mengganti seluruh data kontrak proyek terpilih</strong>
             dengan isi file Excel (proyek lain tetap aman). Anda akan diminta

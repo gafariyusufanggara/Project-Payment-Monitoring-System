@@ -63,6 +63,9 @@ HEADER_ALIASES = {
     'tgl_termin': ['tgl maksimal termin', 'tanggal maksimal termin',
                    'tgl maks termin', 'tgl termin', 'tanggal termin'],
     'tipe_kontrak': ['tipe kontrak', 'jenis kontrak'],
+    # Penanda vendor prioritas (isi '*' atau 'ya'). Filter "Hanya Invoice Vendor
+    # Prioritas" di Daftar Invoice & Laporan memakai kolom ini.
+    'prioritas': ['prioritas', 'prioritas vendor', 'vendor prioritas', 'priority'],
     'metode_penetapan': ['metode penetapan nilai kontrak', 'metode penetapan',
                          'penetapan'],
     'ppn_rate': ['ppn (%)', 'ppn', 'tarif ppn', 'ppn persen'],
@@ -77,7 +80,7 @@ FIELD_ORDER = ['no_kontrak', 'vendor', 'nilai', 'total_dpp', 'total_ppn', 'tgl_k
                'tipe_pekerjaan', 'item_pekerjaan', 'metode_pembayaran',
                'durasi_termin', 'termin_persen', 'termin_nilai', 'ppn_nilai',
                'tgl_termin', 'tipe_kontrak', 'metode_penetapan', 'ppn_rate',
-               'termin', 'persen', 'project', 'keterangan']
+               'prioritas', 'termin', 'persen', 'project', 'keterangan']
 
 _MONEY_RE = re.compile(r'[^0-9\-.]')
 _PCT_RE = re.compile(r'(\d+(?:[.,]\d+)?)\s*%')
@@ -101,13 +104,22 @@ def _alias_keys(field):
     return {_norm_key(a) for a in HEADER_ALIASES[field]}
 
 
-def _find_header(ws, max_scan=30):
+def _find_header(ws, max_scan=30, start_row=1):
     """Cari baris header: baris dengan >= 2 sel yang cocok alias kita.
+
+    start_row = baris pertama yang diprioritaskan sebagai header (melewati
+    judul/catatan di atasnya). Baris sebelum start_row tetap dipindai sebagai
+    cadangan agar file yang header-nya di baris 1 tidak gagal hanya karena
+    pengguna mengisi start_row lebih besar.
 
     Return (row_idx, {field: col_idx}) atau (None, {}).
     """
+    start = max(1, int(start_row or 1))
+    scan = list(range(start, min(start + max_scan, ws.max_row + 1) + 1))
+    if start > 1:
+        scan += list(range(1, start))
     best_row, best_map, best_score = None, {}, 0
-    for row_idx in range(1, min(max_scan, ws.max_row + 1) + 1):
+    for row_idx in scan:
         found = {}
         for col_idx in range(1, min(ws.max_column, 60) + 1):
             val = ws.cell(row=row_idx, column=col_idx).value
@@ -160,6 +172,17 @@ def _to_float(val):
     except ValueError:
         return 0.0
     return -v if neg else v
+
+
+def _val_or_none(convert, val):
+    """Konversi sel Excel, tapi sel yang benar-benar kosong jadi None.
+
+    Dipakai untuk kolom PPN: 0 berarti kontrak memang 0% PPN, None berarti
+    kolomnya belum diisi — halaman perlu membedakan keduanya.
+    """
+    if val is None or (isinstance(val, str) and not val.strip()):
+        return None
+    return convert(val)
 
 
 def _to_percent(val):
@@ -226,7 +249,7 @@ def _to_date_str(val):
     return ''
 
 
-def parse_contract_sheet(ws, project_id=''):
+def parse_contract_sheet(ws, project_id='', start_row=1):
     """Parse worksheet -> (contracts, imported_rows, skipped_rows).
 
     contracts: list dict siap upsert, sudah digabung per no_kontrak.
@@ -246,7 +269,7 @@ def parse_contract_sheet(ws, project_id=''):
         di-forward-fill (No PO kosong = lanjutan kontrak di atasnya).
       * Baris termin dengan label kosong dilewati (penjaga baris kosong Excel).
     """
-    header_row, cmap = _find_header(ws)
+    header_row, cmap = _find_header(ws, start_row=start_row)
     if header_row is None:
         return None
 
@@ -268,6 +291,12 @@ def parse_contract_sheet(ws, project_id=''):
     col_tipe_kontrak = cmap.get('tipe_kontrak')
     col_penetapan = cmap.get('metode_penetapan')
     col_ppn_rate = cmap.get('ppn_rate')
+    col_prioritas = cmap.get('prioritas')
+
+    def _row_prioritas(row_idx):
+        """1 bila kolom Prioritas diisi ('*', 'ya', dst.), selain itu 0."""
+        s = _row_text(row_idx, col_prioritas).lower()
+        return 0 if s in ('', '0', '-', 'tidak', 'no', 'false') else 1
 
     def _row_text(row_idx, col):
         if not col:
@@ -355,12 +384,13 @@ def parse_contract_sheet(ws, project_id=''):
                 'project_id': str(project_id or ''),
                 'nilai_kontrak': 0.0,
                 'total_dpp': _to_float(ws.cell(row=row_idx, column=col_total_dpp).value) if col_total_dpp else 0.0,
-                'total_ppn': _to_float(ws.cell(row=row_idx, column=col_total_ppn).value) if col_total_ppn else 0.0,
+                'total_ppn': _val_or_none(_to_float, ws.cell(row=row_idx, column=col_total_ppn).value) if col_total_ppn else None,
                 'tipe_pekerjaan': _row_text(row_idx, cmap.get('tipe_pekerjaan')),
                 'item_pekerjaan': _row_text(row_idx, cmap.get('item_pekerjaan')),
                 'tipe_kontrak': _row_text(row_idx, col_tipe_kontrak),
+                'prioritas': _row_prioritas(row_idx),
                 'metode_penetapan': _row_text(row_idx, col_penetapan),
-                'ppn_rate': _to_percent(ws.cell(row=row_idx, column=col_ppn_rate).value) if col_ppn_rate else 0.0,
+                'ppn_rate': _val_or_none(_to_percent, ws.cell(row=row_idx, column=col_ppn_rate).value) if col_ppn_rate else None,
                 'metode_pembayaran': _row_text(row_idx, cmap.get('metode_pembayaran')),
                 'durasi_termin': _row_text(row_idx, cmap.get('durasi_termin')),
                 'tgl_kontrak': _row_date(row_idx, col_tgl),
@@ -388,14 +418,18 @@ def parse_contract_sheet(ws, project_id=''):
                 slot['item_pekerjaan'] = _row_text(row_idx, cmap.get('item_pekerjaan'))
             if not slot['tipe_kontrak']:
                 slot['tipe_kontrak'] = _row_text(row_idx, col_tipe_kontrak)
+            # Flag prioritas: baris lanjutan hanya boleh menaikkan, tidak
+            # menurunkan (baris termin biasanya kosong di kolom ini).
+            if not slot['prioritas'] and _row_prioritas(row_idx):
+                slot['prioritas'] = 1
             if not slot['metode_penetapan']:
                 slot['metode_penetapan'] = _row_text(row_idx, col_penetapan)
             if not slot['ppn_rate']:
-                slot['ppn_rate'] = _to_percent(ws.cell(row=row_idx, column=col_ppn_rate).value) if col_ppn_rate else 0.0
+                slot['ppn_rate'] = _val_or_none(_to_percent, ws.cell(row=row_idx, column=col_ppn_rate).value) if col_ppn_rate else None
             if not slot['total_dpp'] and col_total_dpp:
                 slot['total_dpp'] = _to_float(ws.cell(row=row_idx, column=col_total_dpp).value)
             if not slot['total_ppn'] and col_total_ppn:
-                slot['total_ppn'] = _to_float(ws.cell(row=row_idx, column=col_total_ppn).value)
+                slot['total_ppn'] = _val_or_none(_to_float, ws.cell(row=row_idx, column=col_total_ppn).value)
             if not slot['metode_pembayaran']:
                 slot['metode_pembayaran'] = _row_text(row_idx, cmap.get('metode_pembayaran'))
             if not slot['durasi_termin']:

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Installed by .opencode/scripts/install-git-hooks.ps1 - do not edit by hand.
+# Blocks a commit that touches UI without a fresh clean qa-gate run.
+node .opencode/scripts/precommit-gate.mjs || exit 1
