@@ -189,7 +189,7 @@ assert 'id="navRekapKontrak"' in _dash and '>Rekap Kontrak</span>' in _dash, \
     'menu sidebar Rekap Kontrak tidak render'
 # Progress Inv. Cicilan pindah ke grup Data Invoice, tepat setelah Daftar Invoice.
 _ci = _dash.find('href="/invoice-cicilan"')
-assert _dash.find('sidebar-section">Data Invoice') < _dash.find('href="/data-hutang"') < _ci \
+assert _dash.find('sidebar-section">Invoice') < _dash.find('href="/data-hutang"') < _ci \
     < _dash.find('sidebar-section">Kontrak'), \
     'Progress Inv. Cicilan harus di grup Data Invoice setelah Daftar Invoice'
 print(f'[3] halaman OK: {_n_rows} baris, chart + menu sidebar ada')
