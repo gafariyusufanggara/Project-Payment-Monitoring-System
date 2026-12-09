@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Rekap PO Kontrak - Project Payment Monitoring System{% endblock %}
-{% block topbar_title %}Rekap PO Kontrak{% endblock %}
+{% block title %}Rekap Kontrak - Project Payment Monitoring System{% endblock %}
+{% block topbar_title %}Rekap Kontrak{% endblock %}
 {% block topbar_icon %}bi-clipboard-data-fill{% endblock %}
 
 {% block content %}
@@ -148,6 +148,20 @@
       </select>
       <noscript><button type="submit" class="lp-btn"><i class="bi bi-check-lg"></i> Terapkan</button></noscript>
     </form>
+    <div class="lp-rail-group">
+      <label class="lp-rail-label" for="rpTipe"><i class="bi bi-tag" aria-hidden="true"></i> Tipe Kontrak</label>
+      <select id="rpTipe" class="lp-sel" aria-label="Filter tipe kontrak" onchange="rpApplyServerFilter()">
+        <option value="Semua" {% if tipe_kontrak == 'Semua' %}selected{% endif %}>Semua</option>
+        {% for t in tipe_options|default([]) %}
+        <option value="{{ t }}" {% if tipe_kontrak == t %}selected{% endif %}>{{ t }}</option>
+        {% endfor %}
+      </select>
+      <label class="lp-rail-check" for="rpPrioritas" title="Hanya kontrak yang kolom Prioritas-nya diisi '*' saat import Excel kontrak">
+        <input type="checkbox" id="rpPrioritas" class="lp-rail-cb"
+               {% if hanya_prioritas %}checked{% endif %} onchange="rpApplyServerFilter()">
+        <span>Hanya Vendor Prioritas</span>
+      </label>
+    </div>
   </div>
 
   <div class="rp-kpis">
@@ -276,7 +290,7 @@
                   <div class="rp-vend-no" title="{{ r.no_kontrak }}"><a href="{{ url_for('contract.contract_detail', contract_id=r.id) }}">{{ r.no_kontrak }}</a></div>
                 </div>
               </td>
-              <td class="rp-item-col" title="{{ r.item_pekerjaan or '' }}">{{ r.item_pekerjaan or 'Belum diisi' }}</td>
+              <td class="rp-item-col" data-full="{{ r.item_pekerjaan or '' }}" title="{{ r.item_pekerjaan or '' }}">{{ r.item_pekerjaan or 'Belum diisi' }}</td>
               <td class="rp-date" data-type="date" data-v="{{ r.tgl_kontrak }}">{{ r.tgl_kontrak|tgl }}</td>
               <td class="cell-money text-end">{{ r.periods.kini.kso|money }}</td>
               <td class="cell-money text-end">{{ r.periods.kini.unit|money }}</td>
@@ -305,7 +319,7 @@
           </tbody>
           <tfoot>
             <tr>
-              <td colspan="4" class="text-end" style="font-weight:700;color:#16324f">TOTAL <span style="font-weight:500;color:#526579">(baris tampil)</span></td>
+              <td colspan="4" class="text-end" style="font-weight:700;color:#16324f">SUBTOTAL</td>
               <td class="cell-money text-end" data-foot="kini.kso">{{ period_summaries.kontrak_kini.kso|money }}</td>
               <td class="cell-money text-end" data-foot="kini.unit">{{ period_summaries.kontrak_kini.unit|money }}</td>
               <td class="cell-money text-end" data-foot="kini.pusat">{{ period_summaries.kontrak_kini.pusat|money }}</td>
@@ -328,8 +342,13 @@
     {% if not rows %}
     <div class="empty-state">
       <i class="bi bi-clipboard-data"></i>
+      {% if hanya_prioritas or tipe_kontrak != 'Semua' %}
+      <h6>Tidak Ada Kontrak{% if tipe_kontrak != 'Semua' %} {{ tipe_kontrak }}{% endif %}{% if hanya_prioritas %} Vendor Prioritas{% endif %}</h6>
+      <p class="text-muted">Ubah filter Tipe Kontrak, atau matikan centang "Hanya Vendor Prioritas".</p>
+      {% else %}
       <h6>Belum Ada Kontrak</h6>
       <p class="text-muted">Buka menu "Import Kontrak" untuk memuat daftar kontrak dari procurement.</p>
+      {% endif %}
     </div>
     {% endif %}
   </div>
@@ -527,7 +546,14 @@
     var onlyBox = document.getElementById('rpOnlyMonth');
     if (onlyBox) onlyBox.checked = !!only && !all;
     var params = all ? '' : '?period=' + key + (only ? '&only_month=1' : '');
-    history.replaceState(null, '', all ? location.pathname : location.pathname + params);
+    // Filter tipe & prioritas dikelola server; jangan hilang dari URL saat
+    // periode diganti client-side (refresh harus tetap terfilter).
+    var cur = new URLSearchParams(location.search);
+    var keep = new URLSearchParams(params);
+    if (cur.get('tipe') && cur.get('tipe') !== 'Semua') keep.set('tipe', cur.get('tipe'));
+    if (cur.get('prioritas') === '1') keep.set('prioritas', '1');
+    var qs = keep.toString();
+    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
     if (typeof window.rpFilterRows === 'function') window.rpFilterRows();
   }
 
@@ -594,6 +620,26 @@
   }
 
   window.rpRefreshFilteredSummary = refreshFilteredSummary;
+
+  // Filter Tipe Kontrak & vendor prioritas = filter SERVER (KPI, chart, dan badge
+  // ikut tersaring), jadi periode & status "Hanya Bulan Periode" yang sedang
+  // aktif dibawa ulang bersama kedua nilai itu.
+  window.rpApplyServerFilter = function () {
+    var wrap = document.querySelector('.rp-wrap');
+    var sel = document.getElementById('rpPeriod');
+    if (!wrap || !sel) return;
+    var q = new URLSearchParams();
+    if (sel.value && sel.value !== 'all') q.set('period', sel.value);
+    var tipe = document.getElementById('rpTipe');
+    if (tipe && tipe.value && tipe.value !== 'Semua') q.set('tipe', tipe.value);
+    var prio = document.getElementById('rpPrioritas');
+    if (prio && prio.checked) q.set('prioritas', '1');
+    var only = document.getElementById('rpOnlyMonth');
+    if (only && only.checked) q.set('only_month', '1');
+    var qs = q.toString();
+    // navigateTo() = transisi page standar (HTMX, overlay "Memuat…" sekali).
+    navigateTo(wrap.dataset.rpFilterUrl + (qs ? '?' + qs : ''));
+  };
 
   function bindPeriod() {
     var sel = document.getElementById('rpPeriod');

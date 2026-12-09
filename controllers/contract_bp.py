@@ -37,34 +37,38 @@ def _active_project_id():
 @bp.route('/')
 def list_contracts():
     pid = _active_project_id()
-    # Filter utama halaman: tipe kontrak. Default Material supaya tampilan
-    # lama tidak berubah; nilai tak dikenal jatuh ke Material.
-    tipe = request.args.get('tipe', 'Material')
-    if tipe not in ('Material', 'Jasa'):
-        tipe = 'Material'
-    contracts = db_contract.get_contracts(pid, tipe)
-    summary = db_contract.get_summary(pid, tipe)
+    # Filter utama halaman: tipe kontrak + vendor prioritas.
+    # Opsi tipe mengikuti data import (kolom "Tipe Kontrak" Excel), bukan
+    # daftar tetap. Default "Semua" = tanpa filter tipe; checkbox prioritas
+    # berdiri sendiri (acuan filternya kolom Prioritas '*' di Excel, bukan tipe
+    # kontrak). Nilai tipe tak dikenal juga jatuh ke "Semua".
+    tipe_options = db_contract.get_tipe_kontrak_options()
+    tipe = request.args.get('tipe', 'Semua')
+    if tipe != 'Semua' and tipe not in tipe_options:
+        tipe = 'Semua'
+    hanya_prioritas = request.args.get('prioritas') == '1'
+    tipe_filter = None if tipe == 'Semua' else tipe
+    contracts = db_contract.get_contracts(pid, tipe_filter, hanya_prioritas)
+    summary = db_contract.get_summary(pid, tipe_filter, hanya_prioritas)
     project_labels = {str(p_id): label for p_id, label in _projects()}
     # Angka badge scanner No PO = jumlah INVOICE yang masuk kandidat typo
     # (mirip & vendor sama) — yaitu yang benar-benar bermasalah. Ringan,
-    # di-cache per request via g.
+    # di-cache per request via g. Rincian "No PO belum cocok" tidak lagi
+    # ditampilkan di halaman ini (ada di halaman Pemeriksaan No PO).
     try:
         from services.contract_match import find_po_similarity
-        _po = find_po_similarity(pid)
-        po_review_count = _po['count']
-        po_unmatched_value = _po['unmatched_value']
-        po_unmatched_count = _po['unmatched_count']
+        po_review_count = find_po_similarity(pid)['count']
     except Exception:
-        po_review_count = po_unmatched_value = po_unmatched_count = 0
+        po_review_count = 0
     return render_template('contracts.html',
                            contracts=contracts,
                            summary=summary,
                            tipe_kontrak=tipe,
+                           tipe_options=tipe_options,
+                           hanya_prioritas=hanya_prioritas,
                            project_labels=project_labels,
                            project_list=_projects(),
-                           po_review_count=po_review_count,
-                           po_unmatched_value=po_unmatched_value,
-                           po_unmatched_count=po_unmatched_count)
+                           po_review_count=po_review_count)
 
 
 # ── DETAIL ───────────────────────────────────────────────────────────
@@ -589,11 +593,21 @@ def rekap_no_po():
     bulan aktif; periode yang tidak ada di tanggal kontrak juga jatuh ke
     'Semua Bulan'. Baris tampil kumulatif S/D akhir bulan terpilih;
     only_month=1 menyempitkan ke bulan terpilih saja.
+
+    Query tipe & prioritas menyaring kontrak di server (KPI, chart, badge ikut
+    tersaring) dengan aturan sama seperti halaman Progress Inv. Kontrak.
     """
     from datetime import date as _date
     from services.rekap_po import build_rekap
     pid = _active_project_id()
-    contracts = db_contract.get_contracts(pid)
+    # Filter kontrak: tipe (opsi mengikuti data import) + vendor prioritas.
+    tipe_options = db_contract.get_tipe_kontrak_options()
+    tipe = request.args.get('tipe', 'Semua')
+    if tipe != 'Semua' and tipe not in tipe_options:
+        tipe = 'Semua'
+    hanya_prioritas = request.args.get('prioritas') == '1'
+    contracts = db_contract.get_contracts(
+        pid, None if tipe == 'Semua' else tipe, hanya_prioritas)
     today = _date.today()
     year, month = today.year, today.month
     raw_period = (request.args.get('period') or '').strip()
@@ -624,4 +638,7 @@ def rekap_no_po():
     ctx['project_list'] = _projects()
     ctx['active_pid'] = str(pid)
     ctx['filter_url'] = url_for('contract.rekap_no_po')
+    ctx['tipe_kontrak'] = tipe
+    ctx['tipe_options'] = tipe_options
+    ctx['hanya_prioritas'] = hanya_prioritas
     return render_template('rekap_po.html', **ctx)

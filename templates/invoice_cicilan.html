@@ -31,6 +31,10 @@
   .cic-wrap { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .cic-sub { margin: 2px 0 0; font-size: 0.78rem; color: #667080; }
   .cic-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .cic-toolbar-right { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+  .cic-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; font-weight: 600; color: #4d5766; cursor: pointer; white-space: nowrap; }
+  .cic-toggle input { width: 14px; height: 14px; margin: 0; accent-color: #16324f; cursor: pointer; }
+  .cic-toggle input:focus-visible { outline: 2px solid #16324f; outline-offset: 2px; }
   .cic-count { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: #667080; }
   .cic-kpis {
     display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px;
@@ -104,7 +108,11 @@
   .cic-table thead th.num { text-align: right; }
   .cic-table tbody td { padding: 9px 14px; border-bottom: 1px solid #eef0f2; vertical-align: middle; color: #333333; }
   .cic-table tbody tr:last-child td { border-bottom: none; }
+  .cic-table tfoot td { padding: 9px 14px; border-top: 2px solid #e3e5e8; background: #fbfcfd; font-weight: 700; color: #333333; }
+  .cic-table tfoot .cell-money { font-weight: 700; }
   .cic-table tbody tr:hover td { background: #f7f8f9; }
+  /* Baris bisa diklik → modal detail lengkap (modal VIEW yang sama dengan Daftar Invoice). */
+  .cic-table tbody tr[data-row-idx] { cursor: pointer; }
   .cic-table .cell-money {
     font-family: "JetBrains Mono", "SF Mono", monospace; text-align: right;
     font-variant-numeric: tabular-nums; font-weight: 600; font-size: 0.78rem; white-space: nowrap;
@@ -155,25 +163,33 @@
       </button>
       <kbd class="ft-search-kbd" aria-hidden="true">/</kbd>
     </div>
-    <span class="cic-count" id="icCount" aria-live="polite"></span>
+    <div class="cic-toolbar-right">
+      <label class="cic-toggle" for="icOnlyOpen">
+        <input type="checkbox" id="icOnlyOpen" onchange="filterCicilan()" />
+        Hanya belum lunas
+      </label>
+      <span class="cic-count" id="icCount" aria-live="polite"></span>
+    </div>
   </div>
 
   {% if cicilan %}
     {% for g in cicilan %}
     {% set pct = (g.total_bayar_dpp / g.dpp_total * 100) if g.dpp_total > 0 else 0 %}
-    <section class="cic-group" data-name="{{ g.rekanan|lower }}" data-invoice="{{ g.invoice|lower }}">
+    <section class="cic-group" data-name="{{ g.rekanan|lower }}" data-invoice="{{ g.invoice|lower }}"
+      data-po="{{ g.payments|map(attribute='no_po')|join(' ')|lower }}"
+      data-sisa="{{ 'y' if g.sisa_dpp|has_sisa else 'n' }}">
       <div class="cic-head" role="button" tabindex="0" aria-expanded="true"
         onclick="this.classList.toggle('collapsed');this.setAttribute('aria-expanded', !this.classList.contains('collapsed'));this.parentElement.querySelector('.cic-body').classList.toggle('d-none');this.parentElement.querySelector('.cic-prog').classList.toggle('d-none');"
         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
         <i class="bi bi-chevron-down cic-chevron" aria-hidden="true"></i>
         <span class="cic-rekanan">{{ g.rekanan }}</span>
-        <span class="cic-inv">{{ g.invoice }}</span>
-        {% if g.invoice_internal %}<span class="cic-internal">{{ g.invoice_internal }}</span>{% endif %}
+        <span class="cic-inv" title="No. Invoice">{{ g.invoice }}</span>
+        {% if g.invoice_internal %}<span class="cic-internal" title="No. Invoice Internal">{{ g.invoice_internal }}</span>{% endif %}
         <span class="cic-count-pill">{{ g.row_count }}&times; cicilan</span>
         {% if g.sisa_dpp|has_sisa %}
-        <span class="ds-badge ds-badge-red">Sisa {{ g.sisa_dpp|money }}</span>
+        <span class="ds-badge ds-badge-red" title="Sisa DPP {{ g.sisa_dpp|money }} dari total {{ g.dpp_total|money }}">Sisa {{ g.sisa_dpp|money }}</span>
         {% else %}
-        <span class="ds-badge ds-badge-green">Lunas</span>
+        <span class="ds-badge ds-badge-green" title="Seluruh DPP {{ g.dpp_total|money }} sudah dibayar">Lunas</span>
         {% endif %}
       </div>
       <div class="cic-prog" role="progressbar" aria-valuenow="{{ '%.1f'|format(pct) }}" aria-valuemin="0" aria-valuemax="100" aria-label="Progres bayar {{ g.invoice }}">
@@ -193,20 +209,33 @@
           </thead>
           <tbody>
             {% for p in g.payments %}
-            <tr>
+            <tr data-row-idx="{{ p.row_idx if p.row_idx is not none else '' }}">
               <td class="cell-dim">{{ '%.2f'|format(p.volume|float) if p.volume else '-' }}</td>
-              <td>{{ p.no_po or '-' }}</td>
-              <td>{{ p.deskripsi or '-' }}</td>
+              <td title="{{ p.no_po or '-' }}">{{ p.no_po or '-' }}</td>
+              <td title="{{ p.deskripsi or '-' }}">{{ p.deskripsi or '-' }}</td>
               <td class="cell-money">{{ p.harga_excl|money }}</td>
               <td class="cell-money">{{ p.amount|money }}</td>
               <td class="cell-money">{{ p.sisa|money }}</td>
             </tr>
             {% endfor %}
           </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="3">Total {{ g.row_count }} baris</td>
+              <td class="cell-money">{{ g.dpp_total|money }}</td>
+              <td class="cell-money">{{ g.total_bayar_dpp|money }}</td>
+              <td class="cell-money">{{ g.sisa_dpp|money }}</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </section>
     {% endfor %}
+    <div class="ds-empty" id="icEmpty" hidden>
+      <i class="bi bi-search"></i>
+      <div class="ds-empty__title">Tidak Ada Grup yang Cocok</div>
+      <p class="ds-empty__text">Ubah kata kunci pencarian atau matikan "Hanya belum lunas".</p>
+    </div>
   {% else %}
   <div class="ds-empty">
     <i class="bi bi-check-circle-fill" style="color:#0f766e"></i>
@@ -218,20 +247,40 @@
 
 <script>
 function filterCicilan() {
-  var q = document.getElementById('icSearch').value.toLowerCase();
+  var q = (document.getElementById('icSearch').value || '').toLowerCase().trim();
+  var onlyOpen = document.getElementById('icOnlyOpen').checked;
   var cards = document.querySelectorAll('.cic-group');
   var shown = 0;
   cards.forEach(function(c) {
-    var name = (c.getAttribute('data-name') || '') + ' ' + (c.getAttribute('data-invoice') || '');
-    var hit = name.indexOf(q) !== -1;
+    // No. PO ikut dicari: staf finance lebih sering ingat PO daripada nomor invoice.
+    var hay = [c.getAttribute('data-name'), c.getAttribute('data-invoice'), c.getAttribute('data-po')].join(' ');
+    var hit = hay.indexOf(q) !== -1 && (!onlyOpen || c.getAttribute('data-sisa') === 'y');
     c.style.display = hit ? '' : 'none';
     if (hit) shown++;
   });
   var el = document.getElementById('icCount');
   if (el) el.textContent = shown + ' / ' + cards.length + ' grup';
+  var empty = document.getElementById('icEmpty');
+  if (empty) empty.hidden = shown > 0;
 }
+// Klik baris cicilan → modal VIEW (base.html), sama persis dengan klik baris
+// di Daftar Invoice. Satu listener di .cic-wrap, dijaga dataset agar tidak
+// menumpuk saat HTMX menukar #mainContent.
+function wireCicilanRows() {
+  var wrap = document.querySelector('.cic-wrap');
+  if (!wrap || wrap.dataset.cicWired) return;
+  wrap.dataset.cicWired = '1';
+  wrap.addEventListener('click', function(e) {
+    var tr = e.target.closest('tr[data-row-idx]');
+    if (!tr) return;
+    var idx = parseInt(tr.getAttribute('data-row-idx'), 10);
+    if (idx >= 0 && window.viewRow) window.viewRow(idx);
+  });
+}
+
 // Re-init pada full load & setiap HTMX swap (konten di-swap tanpa reload penuh).
-if (window.onPageReady) onPageReady(filterCicilan);
-else document.addEventListener('DOMContentLoaded', filterCicilan);
+function initCicilanPage() { filterCicilan(); wireCicilanRows(); }
+if (window.onPageReady) onPageReady(initCicilanPage);
+else document.addEventListener('DOMContentLoaded', initCicilanPage);
 </script>
 {% endblock %}

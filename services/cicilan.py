@@ -61,6 +61,7 @@ def get_cicilan_data(project_id=None):
             vol_f = 1.0
         g['volumes'].append(vol_f)
         g['payments'].append({
+            'row_idx': row.get('_row'),
             'amount': bayar,
             'no_po': (row.get('NO PO / KONTRAK') or '').strip(),
             'deskripsi': (row.get('DESKRIPSI') or '').strip(),

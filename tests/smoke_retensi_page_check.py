@@ -202,6 +202,22 @@ for inv in invoices:
                 f'data-full {field} hilang: {inv["no_invoice"]}'
 print('[5] data-full rekanan, invoice, PO & deskripsi OK')
 
+# --- 5b. Klik baris → modal VIEW yang sama dengan Daftar Invoice ---
+for g in groups:
+    for inv in g['invoices']:
+        assert f'data-row-idx="{inv["_row"]}"' in html, \
+            f'data-row-idx hilang: {inv["no_invoice"]}'
+assert 'wireRetensiRows' in html and 'window.viewRow' in html, \
+    'handler klik baris → viewRow tidak ada'
+_first = next(inv for g in groups for inv in g['invoices'])
+with app.test_client() as _c:
+    with _c.session_transaction() as _s:
+        _s[_auth.SESSION_KEY] = True
+    _detail = _c.get(f'/edit/{_first["_row"]}')
+assert _detail.status_code == 200, \
+    'endpoint detail baris (dipakai modal) tidak HTTP 200'
+print(f'[5b] klik baris OK: {sum(g["jumlah_invoice"] for g in groups)} baris punya data-row-idx, /edit/{_first["_row"]} 200')
+
 # --- 6. Search mencakup invoice/PO, bukan hanya rekanan ---
 for g in groups:
     assert f'data-search="{g["search_text"].lower()}"' in html, \

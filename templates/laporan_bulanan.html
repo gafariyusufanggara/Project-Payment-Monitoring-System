@@ -441,7 +441,7 @@ report_rows|map(attribute='key')|list %} {% block topbar_badges %}
     if (day) params.set('cutoff', day); else params.delete('cutoff');
     if (isVendorPrioritasOnly()) params.set('prioritas', '1'); else params.delete('prioritas');
     const qs = params.toString();
-    window.location.href = '/laporan-bulanan' + (qs ? '?' + qs : '');
+    navigateTo('/laporan-bulanan' + (qs ? '?' + qs : ''));
   }
 
   function applyModalPrioritasFilter() {

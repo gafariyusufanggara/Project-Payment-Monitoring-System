@@ -60,6 +60,8 @@
   .cic-table tbody td { padding: 9px 12px; border-bottom: 1px solid #eef0f2; vertical-align: middle; color: #333333; }
   .cic-table tbody tr:last-child td { border-bottom: none; }
   .cic-table tbody tr:hover td { background: #f7f8f9; }
+  /* Baris bisa diklik → modal detail lengkap (modal VIEW yang sama dengan Daftar Invoice). */
+  .cic-table tbody tr[data-row-idx] { cursor: pointer; }
   .cic-table .cell-money {
     font-family: "JetBrains Mono", "SF Mono", monospace; text-align: right;
     font-variant-numeric: tabular-nums; font-weight: 600; font-size: 0.78rem; white-space: nowrap;
@@ -156,7 +158,7 @@
           </thead>
           <tbody>
             {% for inv in lv.invoices|sort(attribute='urut') %}
-            <tr>
+            <tr data-row-idx="{{ inv._row if inv._row is not none else '' }}">
               <td class="cell-dim"><div class="cell-desc cell-invno" data-full="{{ inv.no_invoice or '' }}" title="{{ inv.no_invoice or '' }}">{{ inv.no_invoice or '-' }}</div></td>
               <td class="cell-dim"><div class="cell-desc cell-po" data-full="{{ inv.no_po or '' }}" title="{{ inv.no_po or '' }}">{{ inv.no_po or '-' }}</div></td>
               <td><div class="cic-desc" data-full="{{ inv.deskripsi }}" title="{{ inv.deskripsi }}">{{ inv.deskripsi or '-' }}</div></td>
@@ -219,9 +221,25 @@ function filterCards() {
   var el = document.getElementById('lrCount');
   if (el) el.textContent = shown + ' / ' + cards.length + ' grup';
 }
+// Klik baris retensi → modal VIEW (base.html), sama dengan Daftar Invoice &
+// Progress Inv. Cicilan. Satu listener di .cic-wrap, dijaga dataset agar tidak
+// menumpuk saat HTMX menukar #mainContent.
+function wireRetensiRows() {
+  var wrap = document.querySelector('.cic-wrap');
+  if (!wrap || wrap.dataset.cicWired) return;
+  wrap.dataset.cicWired = '1';
+  wrap.addEventListener('click', function(e) {
+    var tr = e.target.closest('tr[data-row-idx]');
+    if (!tr) return;
+    var idx = parseInt(tr.getAttribute('data-row-idx'), 10);
+    if (idx >= 0 && window.viewRow) window.viewRow(idx);
+  });
+}
+
 // Re-init pada full load & setiap HTMX swap. Fallback ke DOMContentLoaded bila
 // base.html belum memuat helper (mis. saat dibuka standalone).
-if (window.onPageReady) onPageReady(filterCards);
-else document.addEventListener('DOMContentLoaded', filterCards);
+function initRetensiPage() { filterCards(); wireRetensiRows(); }
+if (window.onPageReady) onPageReady(initRetensiPage);
+else document.addEventListener('DOMContentLoaded', initRetensiPage);
 </script>
 {% endblock %}

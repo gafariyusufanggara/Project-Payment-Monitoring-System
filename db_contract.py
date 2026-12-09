@@ -340,11 +340,43 @@ def _is_jasa(c):
     return (c.get('tipe_kontrak') or '').strip().lower() == 'jasa'
 
 
-def get_contracts(project_id=None, tipe_kontrak=None):
+def _tipe_kontrak_key(c):
+    """Nilai tipe kontrak yang dipakai filter: trim + lower, kosong = 'material'.
+
+    Kosong dianggap Material agar kontrak lama (yang belum punya kolom tipe di
+    Excel) tetap tampil di tab Material seperti sebelumnya.
+    """
+    return (c.get('tipe_kontrak') or '').strip().lower() or 'material'
+
+
+def get_tipe_kontrak_options():
+    """Daftar tipe kontrak yang benar-benar ada di data import (untuk filter).
+
+    Halaman Progress Kontrak tidak lagi mengunci pilihan ke Material/Jasa:
+    tipe apa pun yang tertulis di kolom "Tipe Kontrak" file Excel muncul di
+    sini. Kosong dipetakan ke 'Material' (aturan sama dengan _tipe_kontrak_key).
+    """
+    with _conn() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT COALESCE(NULLIF(TRIM(tipe_kontrak), ''), 'Material') "
+            "FROM vendor_contracts").fetchall()
+    # Filter membandingkan case-insensitive, jadi 'Material' & 'material' cukup
+    # satu opsi (pakai ejaan yang pertama ditemukan).
+    unik = {}
+    for (v,) in rows:
+        v = (v or '').strip()
+        if v:
+            unik.setdefault(v.lower(), v)
+    return sorted(unik.values(), key=str.lower)
+
+
+def get_contracts(project_id=None, tipe_kontrak=None, hanya_prioritas=False):
     """Return all contracts with derived progress (tertagih, sisa, status).
 
-    tipe_kontrak: 'Material' / 'Jasa' untuk memisah halaman Progress Kontrak.
+    tipe_kontrak: nilai dari get_tipe_kontrak_options(); None/'all' = semua tipe.
     Tipe kosong/lain dianggap Material agar kontrak lama tidak hilang.
+    hanya_prioritas: True = hanya kontrak yang kolom Prioritas-nya diisi '*'
+    saat import Excel (vendor prioritas).
     """
     with _conn() as conn:
         conn.row_factory = _dict_factory
@@ -420,8 +452,11 @@ def get_contracts(project_id=None, tipe_kontrak=None):
                or (c.get('jumlah_invoice_excluded') or 0) > 0]
 
     if tipe_kontrak:
-        want_jasa = tipe_kontrak.strip().lower() == 'jasa'
-        out = [c for c in out if _is_jasa(c) == want_jasa]
+        want = tipe_kontrak.strip().lower()
+        out = [c for c in out if _tipe_kontrak_key(c) == want]
+
+    if hanya_prioritas:
+        out = [c for c in out if int(c.get('prioritas') or 0) == 1]
 
     # Pencocokan termin vs invoice per kontrak. Satu query untuk semua termin
     # (bukan per kontrak) supaya halaman daftar tidak kena N+1.
@@ -1428,7 +1463,7 @@ def _linked_invoice_counts(project_id, known_keys):
     return belum, jatuh
 
 
-def get_summary(project_id=None, tipe_kontrak=None):
+def get_summary(project_id=None, tipe_kontrak=None, hanya_prioritas=False):
     """Ringkasan untuk KPI halaman daftar kontrak.
 
     KPI = Σ Total DPP / Total PPN per kontrak, memakai basis yang SAMA dengan
@@ -1438,7 +1473,7 @@ def get_summary(project_id=None, tipe_kontrak=None):
     KPI memakai total_dpp/total_ppn mentah, jumlah KPI akan berbeda dari
     jumlah kolom yang terlihat pengguna.
     """
-    contracts = get_contracts(project_id, tipe_kontrak)
+    contracts = get_contracts(project_id, tipe_kontrak, hanya_prioritas)
     total_dpp = sum(safe_float(c.get('nilai_dpp')) for c in contracts)
     total_ppn = sum(safe_float(c.get('nilai_ppn')) for c in contracts)
     total_tertagih = sum(float(c.get('tertagih') or 0) for c in contracts)

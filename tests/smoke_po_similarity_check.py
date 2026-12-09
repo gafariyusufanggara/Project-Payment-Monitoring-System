@@ -214,12 +214,15 @@ with app.test_client() as c:
     r_old = c.get('/kontrak/belum-terdaftar', follow_redirects=False)
     assert r_old.status_code in (301, 302, 303, 308)
     assert 'tab=tak-terdaftar' in r_old.headers.get('Location', '')
-    # halaman daftar kontrak memuat tombol Pemeriksaan No PO + banner
+    # halaman daftar kontrak memuat tombol Pemeriksaan No PO (tanpa card kuning)
     r2 = c.get('/kontrak/')
     assert r2.status_code == 200
     h2 = r2.data.decode('utf-8', 'replace')
     assert 'Pemeriksaan No PO' in h2
-    assert ('belum cocok' in h2) == (res['unmatched_count'] > 0)
+    assert 'belum cocok' not in h2, \
+        'card kuning "No PO belum cocok" tidak boleh ada di Progress Kontrak'
+    assert 'tidak cocok dengan kontrak' in html, \
+        'keterangan "No PO tak cocok" harus tetap ada di halaman Pemeriksaan No PO'
 print('[6] halaman pemeriksaan No PO + redirect route lama OK')
 
 

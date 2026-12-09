@@ -337,7 +337,7 @@ function showDetail(monthKey,rekanan,rowEl){
     if(k) params.set('week', k); else params.delete('week');
     if(isVendorPrioritasOnly()) params.set('prioritas','1'); else params.delete('prioritas');
     const qs=params.toString();
-    window.location.href='/laporan-ppn-mingguan'+(qs?'?'+qs:'');
+    navigateTo('/laporan-ppn-mingguan'+(qs?'?'+qs:''));
   }
 
   function applyModalPrioritasFilter(){

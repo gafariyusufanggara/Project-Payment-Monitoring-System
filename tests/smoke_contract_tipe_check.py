@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Smoke check: filter Tipe Kontrak di halaman Progress Inv. Kontrak.
+"""Smoke check: filter Tipe Kontrak & vendor prioritas di halaman Progress Kontrak.
 
-Tab Material / Jasa memakai tabel & KPI yang sama, hanya difilter; kontrak
-tanpa tipe dianggap Material. Read-only terhadap data nyata.
+Opsi tipe mengikuti data import (kolom "Tipe Kontrak" Excel) + "Semua";
+kontrak tanpa tipe dianggap Material. Checkbox "Hanya Vendor Prioritas"
+menyaring kontrak yang kolom Prioritas-nya diisi '*'. Read-only terhadap data
+nyata.
 
 Run:  python tests/smoke_contract_tipe_check.py
 """
@@ -30,53 +32,91 @@ def render(url):
 with appmod.app.test_request_context('/'):
     all_contracts = db_contract.get_contracts()
 n_jasa = sum(1 for c in all_contracts if db_contract._is_jasa(c))
-n_material = len(all_contracts) - n_jasa
+n_material = sum(1 for c in all_contracts
+                 if db_contract._tipe_kontrak_key(c) == 'material')
 
 rows, kpi = render('/kontrak/')
-assert (rows, kpi) == (n_material, n_material), \
-    f'default bukan Material: rows={rows} kpi={kpi} harap {n_material}'
+assert (rows, kpi) == (len(all_contracts), len(all_contracts)), \
+    f'default bukan Semua: rows={rows} kpi={kpi} harap {len(all_contracts)}'
 
 rows, kpi = render('/kontrak/?tipe=Jasa')
 assert (rows, kpi) == (n_jasa, n_jasa), \
     f'tab Jasa: rows={rows} kpi={kpi} harap {n_jasa}'
 
-rows, kpi = render('/kontrak/?tipe=tidak-ada')
-assert (rows, kpi) == (n_material, n_material), 'tipe tak dikenal harus jatuh ke Material'
+rows, kpi = render('/kontrak/?tipe=Material')
+assert (rows, kpi) == (n_material, n_material), \
+    f'tab Material: rows={rows} kpi={kpi} harap {n_material}'
 
-# Tombol "Pemeriksaan No PO" duduk di kanan banner kuning; "Perbesar" di
-# toolbar. Kalau banner kuning tidak tampil, tombolnya harus jatuh ke toolbar
-# supaya halaman Pemeriksaan No PO tetap bisa dijangkau.
+rows, kpi = render('/kontrak/?tipe=tidak-ada')
+assert (rows, kpi) == (len(all_contracts), len(all_contracts)), \
+    'tipe tak dikenal harus jatuh ke Semua'
+
+# "Semua" = seluruh kontrak (semua nilai tipe yang ada di data import).
+rows, kpi = render('/kontrak/?tipe=Semua')
+assert (rows, kpi) == (len(all_contracts), len(all_contracts)), \
+    f'Semua: rows={rows} kpi={kpi} harap {len(all_contracts)}'
+
+# Opsi dropdown mengikuti data (bukan daftar tetap Material/Jasa).
+_tipe_db = db_contract.get_tipe_kontrak_options()
+_html = client.get('/kontrak/').get_data(as_text=True)
+_sel = _html[_html.index('id="tipeKontrakSel"'):]
+_sel = _sel[:_sel.index('</select>')]
+_vals = re.findall(r'<option value="([^"]*)"', _sel)
+assert _vals == ['Semua'] + _tipe_db, f'opsi tipe salah: {_vals} != {_tipe_db}'
+assert '>Semua</option>' in _sel, 'opsi Semua tidak ter-render'
+
+# Checkbox "Hanya Vendor Prioritas" = kontrak dengan prioritas = 1.
+_n_prio = sum(1 for c in all_contracts if int(c.get('prioritas') or 0) == 1)
+_n_prio_material = sum(1 for c in all_contracts
+                       if int(c.get('prioritas') or 0) == 1
+                       and db_contract._tipe_kontrak_key(c) == 'material')
+rows, kpi = render('/kontrak/?tipe=Semua&prioritas=1')
+assert (rows, kpi) == (_n_prio, _n_prio), \
+    f'prioritas (semua tipe): rows={rows} kpi={kpi} harap {_n_prio}'
+rows, kpi = render('/kontrak/?tipe=Material&prioritas=1')
+assert (rows, kpi) == (_n_prio_material, _n_prio_material), \
+    f'prioritas + Material: rows={rows} kpi={kpi} harap {_n_prio_material}'
+_html = client.get('/kontrak/?prioritas=1').get_data(as_text=True)
+assert re.search(r'id="filterPrioritas"[^>]*checked', _html), \
+    'checkbox prioritas tidak ter-render dalam keadaan checked'
+# Filter kosong (Jasa tanpa kontrak prioritas) tidak boleh menyuruh "Import Kontrak".
+_html = client.get('/kontrak/?tipe=Jasa&prioritas=1').get_data(as_text=True)
+assert 'Tidak Ada Kontrak Jasa Vendor Prioritas' in _html \
+    and 'Buka menu "Import Kontrak"' not in _html, \
+    'empty state saat filter prioritas kosong masih menyuruh import'
+with appmod.app.test_request_context('/'):
+    _sum_prio = db_contract.get_summary('all', None, True)['total_kontrak']
+assert _sum_prio == _n_prio, \
+    f'get_summary(prioritas)={_sum_prio} tidak sejalan dengan get_contracts={_n_prio}'
+
+# Tombol "Pemeriksaan No PO" selalu di toolbar (kanan, sebelum "Perbesar").
+# Card kuning "No PO belum cocok" sudah dihapus dari halaman ini — rinciannya
+# ada di dalam halaman Pemeriksaan No PO.
 from services import contract_match  # noqa: E402
 
-MARK = '<div class="dt-invoice kc-page">'
-
-
 def places(html):
-    i = html.find('<div class="kc-unmatched-banner">')
     j = html.find('<div class="toolbar-actions">')
-    card = html.find(MARK)
-    return (i >= 0 and 'Pemeriksaan No PO' in html[i:i + 900],
-            j >= 0 and 'Pemeriksaan No PO' in html[j:j + 500],
+    return (j >= 0 and 'Pemeriksaan No PO' in html[j:j + 500],
             j >= 0 and 'id="kcFullBtn"' in html[j:j + 700],
-            i >= 0 and card >= 0 and i < card)   # banner di luar kartu tabel
-
+            html.find('<div class="kc-unmatched-banner">'))
 
 html = client.get('/kontrak/').get_data(as_text=True)
-in_banner, in_toolbar, full_ok, banner_outside = places(html)
-assert in_banner and full_ok and not in_toolbar, \
-    f'posisi tombol salah (banner={in_banner} toolbar={in_toolbar} perbesar={full_ok})'
-assert banner_outside, 'banner No PO ikut masuk ke kartu tabel (ikut modal Perbesar)'
+in_toolbar, full_ok, unmatched = places(html)
+assert in_toolbar and full_ok, \
+    f'tombol Pemeriksaan No PO / Perbesar tidak di toolbar (toolbar={in_toolbar} perbesar={full_ok})'
+assert unmatched == -1, 'card kuning "No PO belum cocok" masih ada di halaman Progress Kontrak'
 
 orig = contract_match.find_po_similarity
 contract_match.find_po_similarity = lambda pid: {
     'count': 0, 'unmatched_value': 0, 'unmatched_count': 0}
 try:
     html = client.get('/kontrak/').get_data(as_text=True)
-    in_banner, in_toolbar, full_ok, _ = places(html)
-    assert in_toolbar and full_ok and not in_banner, \
-        f'tombol hilang saat banner kuning tidak tampil (toolbar={in_toolbar})'
+    in_toolbar, full_ok, _ = places(html)
+    assert in_toolbar and full_ok, \
+        f'tombol hilang saat tidak ada temuan (toolbar={in_toolbar})'
 finally:
     contract_match.find_po_similarity = orig
 
-print(f'OK: Material {n_material} kontrak, Jasa {n_jasa} kontrak, fallback OK; '
+print(f'OK: Material {n_material} kontrak, Jasa {n_jasa} kontrak, Semua {len(all_contracts)}, '
+      f'prioritas {_n_prio} (Material {_n_prio_material}), fallback OK; '
       f'tombol Pemeriksaan No PO / Perbesar di posisi baru')

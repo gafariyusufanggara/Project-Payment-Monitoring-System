@@ -134,6 +134,9 @@
           <a class="nav-item" href="/data-hutang" data-label="Daftar Invoice">
             <i class="bi bi-table"></i> <span>Daftar Invoice</span>
           </a>
+          <a class="nav-item" href="/invoice-cicilan" data-label="Progress Inv. Cicilan">
+            <i class="bi bi-arrow-repeat"></i> <span>Progress Inv. Cicilan</span>
+          </a>
           {% set _exc_n = exclude_cat_count|default(0) + exclude_rek_count|default(0) %}
           <a class="nav-item" href="/exclude-invoice" id="navExclude" data-label="Exclude Invoice">
             <i class="bi bi-slash-circle"></i> <span>Exclude Invoice</span>
@@ -148,15 +151,12 @@
           </a>
 
           <div class="sidebar-section">Kontrak</div>
-          <a class="nav-item" href="/kontrak/rekap-no-po" id="navRekapKontrak" data-label="Rekap PO Kontrak">
-            <i class="bi bi-clipboard-data"></i> <span>Rekap PO Kontrak</span>
+          <a class="nav-item" href="/kontrak/rekap-no-po" id="navRekapKontrak" data-label="Rekap Kontrak">
+            <i class="bi bi-clipboard-data"></i> <span>Rekap Kontrak</span>
           </a>
           <a class="nav-item" href="/kontrak/" id="navProgressKontrak" data-label="Progress Inv. Kontrak">
             <i class="bi bi-file-earmark-text"></i> <span>Progress Inv. Kontrak</span>
             <span class="nav-badge nav-badge-warning nav-badge-icon nav-badge-inline" id="sidebarPoBadge" data-po-count="{{ po_review_count|default(0) }}" title="{{ po_review_count|default(0) }} No PO perlu ditinjau (kandidat typo)"{% if po_review_count|default(0) <= 0 %} hidden{% endif %}><i class="bi bi-exclamation"></i></span>
-          </a>
-          <a class="nav-item" href="/invoice-cicilan" data-label="Progress Inv. Cicilan">
-            <i class="bi bi-arrow-repeat"></i> <span>Progress Inv. Cicilan</span>
           </a>
 
           <div class="sidebar-section">Rekap Invoice</div>
@@ -833,7 +833,7 @@
           } else if (path === '/kontrak/import') {
               activeText = 'Import Kontrak';
           } else if (path === '/kontrak/rekap-no-po') {
-              activeText = 'Rekap PO Kontrak';
+              activeText = 'Rekap Kontrak';
           } else if (path.startsWith('/kontrak')) {
               activeText = 'Progress Inv. Kontrak';
           } else if (path === '/data-hutang') {

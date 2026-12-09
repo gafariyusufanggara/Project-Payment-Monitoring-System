@@ -528,7 +528,7 @@ report_rows|map(attribute='key')|list %} {% block topbar_badges %}
     if (key) params.set('week', key); else params.delete('week');
     if (isVendorPrioritasOnly()) params.set('prioritas', '1'); else params.delete('prioritas');
     const qs = params.toString();
-    window.location.href = '/laporan-mingguan' + (qs ? '?' + qs : '');
+    navigateTo('/laporan-mingguan' + (qs ? '?' + qs : ''));
   }
 
   function applyModalPrioritasFilter() {

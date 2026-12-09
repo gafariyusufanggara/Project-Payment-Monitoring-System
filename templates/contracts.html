@@ -90,13 +90,8 @@
   .kc-item { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4d5766; font-size: 0.7rem; }
   .badge-status.badge-amber { background: #fdf6d8; color: #8a6d00; }
   .kc-review-badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 20px; background: #fdf6d8; color: #8a6d00; font-size: 0.66rem; font-weight: 700; line-height: 1.5; text-align: center; }
-  .kc-unmatched-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid #f0dca0; background: #fdf6d8; color: #6b5500; font-size: 0.78rem; }
-  /* Tombol di dalam banner: dorong ke kanan, tetap ikut turun saat menyempit. */
-  .kc-unmatched-banner .kc-banner-btn { margin-left: auto; }
-  .kc-unmatched-banner .kc-banner-btn .bi { font-size: 0.85rem; }
-.kc-unmatched-banner i { font-size: 1rem; }
-  /* Banner keterangan kandidat typo — struktur sama dgn .kc-unmatched-banner,
-     tetapi bernuansa merah (tanda bahaya). */
+  /* Banner keterangan kandidat typo (kritis) — satu-satunya notifikasi di
+     halaman ini; bernuansa merah (tanda bahaya). */
   .kc-typo-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid #f0c9c4; background: #fef0ee; color: #6b3a34; font-size: 0.78rem; }
   .kc-typo-banner > i { font-size: 1rem; color: #b42318; }
   .kc-typo-banner strong { color: #912018; }
@@ -216,28 +211,35 @@
   {% endif %}
 {% endmacro %}
 
-{# Tombol menuju Pemeriksaan No PO. Normalnya duduk di kanan banner kuning
-   (No PO belum cocok); kalau banner itu tidak tampil, dipakai di toolbar agar
-   halamannya tetap bisa dijangkau. #}
-{% macro po_review_btn(extra_class='') %}
-  <a href="{{ url_for('contract.po_review') }}" class="ds-btn ds-btn--sm{{ extra_class }}">
+{# Tombol menuju Pemeriksaan No PO — selalu di toolbar (kanan, sebelum
+   Perbesar). Halaman ini tidak lagi memuat card kuning "No PO belum cocok";
+   rinciannya ada di dalam halaman Pemeriksaan No PO itu sendiri. #}
+{% macro po_review_btn() %}
+  <a href="{{ url_for('contract.po_review') }}" class="ds-btn ds-btn--sm">
     <i class="bi bi-search"></i> Pemeriksaan No PO{% if po_review_count %} <span class="kc-review-badge">{{ po_review_count }}</span>{% endif %}
   </a>
 {% endmacro %}
 
-{# Filter utama: Tipe Kontrak. Navigasi penuh (location.assign) + nilai select
-   selalu disinkronkan dari URL, supaya tidak "balik" ke pilihan lama saat reload. #}
+{# Filter utama: Tipe Kontrak (opsi mengikuti data import) + vendor prioritas.
+   Navigasi penuh supaya KPI & subtotal ikut terfilter di server; nilai kontrol
+   selalu disinkronkan dari URL, agar tidak "balik" ke pilihan lama saat reload. #}
 <div class="lp-rail lp-rail--select lp-rail--single" id="tipeRail">
   <div class="lp-rail-group">
     <label class="lp-rail-label" for="tipeKontrakSel"><i class="bi bi-tag"></i> Tipe Kontrak</label>
     <select id="tipeKontrakSel" class="lp-sel" autocomplete="off" aria-label="Pilih tipe kontrak"
-            onchange="location.assign('{{ url_for('contract.list_contracts') }}?tipe=' + encodeURIComponent(this.value))">
-      <option value="Material" {% if tipe_kontrak == 'Material' %}selected{% endif %}>Material</option>
-      <option value="Jasa" {% if tipe_kontrak == 'Jasa' %}selected{% endif %}>Jasa</option>
+            onchange="kcApplyFilter()">
+      <option value="Semua" {% if tipe_kontrak == 'Semua' %}selected{% endif %}>Semua</option>
+      {% for t in tipe_options|default([]) %}
+      <option value="{{ t }}" {% if tipe_kontrak == t %}selected{% endif %}>{{ t }}</option>
+      {% endfor %}
     </select>
   </div>
-  <div class="lp-rail-group lp-rail-group--end">
-    <span class="lp-rail-period">{{ summary.total_kontrak }} kontrak {{ tipe_kontrak }}</span>
+  <div class="lp-rail-group">
+    <label class="lp-rail-check" for="filterPrioritas" title="Hanya kontrak yang kolom Prioritas-nya diisi '*' saat import Excel kontrak">
+      <input type="checkbox" id="filterPrioritas" class="lp-rail-cb"
+             {% if hanya_prioritas %}checked{% endif %} onchange="kcApplyFilter()">
+      <span>Hanya Vendor Prioritas</span>
+    </label>
   </div>
 </div>
 
@@ -313,8 +315,10 @@
     </div>
   </div>
 
-  {# Peringatan No PO di luar .kc-page: bukan bagian dari kartu tabel, jadi
-     tidak ikut masuk ke tampilan Perbesar — tetap di halaman. #}
+  {# Peringatan kandidat typo No PO (kritis) — satu-satunya notifikasi di
+     halaman ini. Rincian "No PO belum cocok" sengaja tidak dipindah ke sini:
+     sudah tampil sebagai card di dalam halaman Pemeriksaan No PO, dan tombol
+     di toolbar tetap jadi jalannya. #}
   {% if po_review_count %}
   <div class="kc-typo-banner">
     <i class="bi bi-exclamation-triangle"></i>
@@ -325,13 +329,6 @@
     </span>
   </div>
   {% endif %}
-  {% if po_unmatched_count %}
-  <div class="kc-unmatched-banner">
-    <i class="bi bi-exclamation-triangle"></i>
-    <span><strong>{{ po_unmatched_count }} invoice</strong> ({{ po_unmatched_value|money }}) memakai No PO yang belum cocok ke kontrak mana pun — nilainya belum ikut terhitung di bawah.</span>
-    {{ po_review_btn(' kc-banner-btn') }}
-  </div>
-  {% endif %}
 
   <div class="dt-invoice kc-page">
     {% if contracts %}
@@ -339,7 +336,7 @@
       <div class="table-toolbar">
         <div class="table-toolbar-filters">
           <div class="filter-group">
-            {% set vendors = contracts|map(attribute='vendor')|list|unique|sort %}
+            {% set vendors = contracts|map(attribute='vendor')|list|unique(case_sensitive=true)|sort %}
             <select class="filter-select" id="filterVendor" aria-label="Filter vendor">
               <option value="">Semua Vendor</option>
               {% for v in vendors %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
@@ -349,7 +346,7 @@
               <option value="Ada">Ada Invoice</option>
               <option value="Belum">Belum Ada Invoice</option>
             </select>
-            {% set metodes = contracts|map(attribute='metode_pembayaran', default='')|list|unique|sort %}
+            {% set metodes = contracts|map(attribute='metode_pembayaran', default='')|list|unique(case_sensitive=true)|sort %}
             <select class="filter-select" id="filterMetode" aria-label="Filter metode bayar">
               <option value="">Semua Metode Bayar</option>
               {% for m in metodes %}{% if m %}<option value="{{ m }}">{{ m }}</option>{% endif %}{% endfor %}
@@ -365,7 +362,11 @@
             </div>
             <span class="search-count" id="kcCount" aria-live="polite"></span>
             <div class="toolbar-actions">
-              {% if not po_unmatched_count %}{{ po_review_btn() }}{% endif %}
+              {# Selalu di toolbar: banner kuning "belum cocok" sudah tidak ada di
+                 halaman ini, jadi tombol ini satu-satunya jalan ke Pemeriksaan
+                 No PO. Angka di badge = invoice yang benar-benar bermasalah
+                 (kandidat typo); rincian "belum cocok" ada di halaman tujuan. #}
+              {{ po_review_btn() }}
               <button type="button" class="te-btn" id="kcFullBtn" aria-pressed="false"
                       title="Perbesar tabel di jendela ini (Esc untuk menutup)">
                 <i class="bi bi-arrows-fullscreen"></i> <span class="kc-full-lbl">Perbesar</span>
@@ -439,7 +440,7 @@
                   <div class="kc-no" title="{{ c.no_kontrak }}"><a href="{{ url_for('contract.contract_detail', contract_id=c.id) }}" target="_blank" rel="noopener">{{ c.no_kontrak }}</a></div>
                 </div>
               </td>
-              <td class="kc-item" title="{{ c.item_pekerjaan or '' }}">{{ c.item_pekerjaan or '—' }}</td>
+              <td class="kc-item" data-full="{{ c.item_pekerjaan or '' }}" title="{{ c.item_pekerjaan or '' }}">{{ c.item_pekerjaan or '—' }}</td>
               <td class="text-center kc-metode">{{ c.metode_pembayaran or '—' }}</td>
               <td class="cell-money" data-v="{{ c.nilai_dpp or 0 }}">{{ (c.nilai_dpp or 0)|money }}</td>
               <td class="cell-money" data-v="{{ c.tertagih or 0 }}">{{ c.tertagih|money }}</td>
@@ -521,10 +522,18 @@
     {% else %}
     <div class="empty-state">
       <i class="bi bi-file-earmark-text"></i>
-      <h6>Belum Ada Kontrak {{ tipe_kontrak }}</h6>
+      {% if hanya_prioritas %}
+      <h6>Tidak Ada Kontrak{% if tipe_kontrak != 'Semua' %} {{ tipe_kontrak }}{% endif %} Vendor Prioritas</h6>
+      <p class="text-muted">
+        Matikan centang "Hanya Vendor Prioritas", atau isi kolom Prioritas dengan
+        <strong>*</strong> pada file Excel kontrak lalu import ulang.
+      </p>
+      {% else %}
+      <h6>Belum Ada Kontrak{% if tipe_kontrak != 'Semua' %} {{ tipe_kontrak }}{% endif %}</h6>
       <p class="text-muted">
         Buka menu "Import Kontrak" untuk memuat daftar kontrak dari procurement.
       </p>
+      {% endif %}
     </div>
     {% endif %}
   </div>
@@ -596,12 +605,26 @@ document.getElementById('filterStatus')?.addEventListener('change', filterRows);
 document.getElementById('filterMetode')?.addEventListener('change', filterRows);
 // Tombol X dibersihkan oleh handler generik di partials/_search_box.html
 // (klik → kosongkan input → dispatch 'input' → filterRows() ikut jalan).
-// Nilai dropdown selalu mengikuti URL (Material/Jasa) — bukan nilai yang
-// dipulihkan browser — supaya pilihan tidak memantul balik setelah reload.
+// Filter Tipe Kontrak + vendor prioritas = filter SERVER (KPI & subtotal ikut),
+// jadi setiap perubahan memuat ulang halaman dengan kedua nilai sekaligus.
+function kcApplyFilter() {
+  var sel = document.getElementById('tipeKontrakSel');
+  var cb = document.getElementById('filterPrioritas');
+  var q = new URLSearchParams();
+  q.set('tipe', sel ? sel.value : 'Material');
+  if (cb && cb.checked) q.set('prioritas', '1');
+  // navigateTo() = transisi page standar (HTMX, overlay "Memuat…" sekali).
+  navigateTo('{{ url_for('contract.list_contracts') }}?' + q.toString());
+}
+// Nilai kontrol selalu mengikuti URL (bukan nilai yang dipulihkan browser)
+// supaya pilihan tidak memantul balik setelah reload.
 function syncTipeSelect() {
   var s = document.getElementById('tipeKontrakSel');
   if (!s) return;
-  s.value = new URLSearchParams(location.search).get('tipe') === 'Jasa' ? 'Jasa' : 'Material';
+  s.value = new URLSearchParams(location.search).get('tipe') || 'Semua';
+  if (s.selectedIndex < 0) s.value = 'Semua';
+  var cb = document.getElementById('filterPrioritas');
+  if (cb) cb.checked = new URLSearchParams(location.search).get('prioritas') === '1';
 }
 syncTipeSelect();
 window.addEventListener('pageshow', syncTipeSelect);

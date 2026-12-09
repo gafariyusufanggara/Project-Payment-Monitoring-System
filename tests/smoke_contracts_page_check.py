@@ -729,5 +729,21 @@ assert re.search(r'<div class="kd-s8">\s*<label class="kd-label" for="tipe_kontr
                  _form.group(0)), 'Tipe Kontrak di form harus mulai sejajar dengan PPN di bawahnya'
 print(f'[11d] detail kontrak OK: 3 grup baca, 3 grup form, proyek editable tanpa metode penetapan')
 
+# --- 11e. Item Pekerjaan terpotong harus bisa diklik (cell-expand.js) ---
+# Sama seperti Deskripsi di Daftar Invoice: teks penuh di data-full, bukan
+# hanya title=, supaya popup teks penuh muncul saat diklik.
+with app.test_request_context('/'):
+    _h_item = render_template('contracts.html', contracts=contracts, summary=summary,
+                              project_labels={}, project_list=[])
+_item_tds = re.findall(r'<td class="kc-item"[^>]*>', _h_item)
+assert _item_tds, 'sel Item Pekerjaan (kc-item) tidak ditemukan'
+assert all('data-full=' in t for t in _item_tds), \
+    'sel Item Pekerjaan harus punya data-full agar bisa di-klik (popup teks penuh)'
+_full_ok = sum(1 for c in contracts
+               if 'data-full="%s"' % htmlmod.escape(c['item_pekerjaan'] or '', quote=True)
+               in _h_item)
+assert _full_ok == len(contracts), \
+    f'data-full Item Pekerjaan tidak memuat teks penuh ({_full_ok}/{len(contracts)})'
+print(f'[11e] Item Pekerjaan click-expand OK: {len(_item_tds)} sel ber-data-full')
 
 print('ALL CHECKS PASSED')

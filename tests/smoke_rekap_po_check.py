@@ -11,10 +11,11 @@ Verifikasi:
 
 Run:  python smoke_rekap_po_check.py   (read-only data nyata)
 """
+import html as htmlmod
 import os
 import re
 import sys
-from datetime import date
+from datetime import date, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -184,8 +185,13 @@ print(f'[5] struktur tabel OK: 18 kolom, Tgl Kontrak setelah Item, Invoice stick
 
 # menu sidebar di halaman mana pun
 _dash = client.get('/dashboard').get_data(as_text=True)
-assert 'id="navRekapKontrak"' in _dash and 'Rekap PO Kontrak' in _dash, \
-    'menu sidebar Rekap PO Kontrak tidak render'
+assert 'id="navRekapKontrak"' in _dash and '>Rekap Kontrak</span>' in _dash, \
+    'menu sidebar Rekap Kontrak tidak render'
+# Progress Inv. Cicilan pindah ke grup Data Invoice, tepat setelah Daftar Invoice.
+_ci = _dash.find('href="/invoice-cicilan"')
+assert _dash.find('sidebar-section">Data Invoice') < _dash.find('href="/data-hutang"') < _ci \
+    < _dash.find('sidebar-section">Kontrak'), \
+    'Progress Inv. Cicilan harus di grup Data Invoice setelah Daftar Invoice'
 print(f'[3] halaman OK: {_n_rows} baris, chart + menu sidebar ada')
 
 # --- 5. Filter periode ganti bulan mengubah angka (Des vs Okt) ---
@@ -239,9 +245,9 @@ assert _jun['grand_totals']['sd_bulan_lalu'] > 0, 'KPI S/D Bulan Lalu harus teta
 assert (_jun['grand_totals']['sd_bulan_ini']
         == _jun['grand_totals']['sd_bulan_lalu'] + _jun['grand_totals']['bulan_ini']), \
     'KPI: S/D Bulan Ini != S/D Bulan Lalu + Bulan Ini'
-print('[4b] footer TOTAL = jumlah baris tampil, KPI tetap kumulatif')
-assert 'TOTAL <span style="font-weight:500;color:#526579">(baris tampil)</span>' in _html, \
-    'label footer harus menjelaskan TOTAL = jumlah baris yang tampil'
+print('[4b] footer SUBTOTAL, KPI tetap kumulatif')
+assert '>SUBTOTAL</td>' in _html and '(baris tampil)' not in _html, \
+    'label footer harus SUBTOTAL tanpa keterangan dalam kurung'
 
 # --- 7. Filter periode client-side (pola halaman Jatuh Tempo) ---
 _base = client.get('/dashboard').get_data(as_text=True)
@@ -348,12 +354,19 @@ assert 'autoSkip: true' in _html and 'maxRotation: 0' in _html, \
 # Semua Bulan memakai bulan berjalan; chart tetap berhenti di data terakhir.
 # KPI berurutan: S/D Bulan Lalu -> Bulan Ini -> S/D Bulan Ini.
 _all_ctx = rekap_po.build_rekap(
-    db_contract.get_contracts('all'), 2026, 10,
-    all_months=True, today=date(2026, 11, 4))
+    db_contract.get_contracts('all'), date.today().year, date.today().month,
+    all_months=True, today=date.today())
 assert _all_ctx['selected_key'] == 'all' and _all_ctx['period_label'] == 'Semua Bulan'
-assert _all_ctx['month_label'] == 'Nov 2026', _all_ctx['month_label']
-assert _all_ctx['prev_month_label'] == 'Okt 2026', _all_ctx['prev_month_label']
-assert _all_ctx['bars_labels'][-1] == 'Okt', _all_ctx['bars_labels']
+_this_label = '%s %d' % (rekap_po._MONTH_NAMES[date.today().month], date.today().year)
+assert _all_ctx['month_label'] == _this_label, _all_ctx['month_label']
+_prev_dt = date(date.today().year, date.today().month, 1) - timedelta(days=1)
+assert _all_ctx['prev_month_label'] == '%s %d' % (
+    rekap_po._MONTH_NAMES[_prev_dt.month], _prev_dt.year), _all_ctx['prev_month_label']
+# Chart berhenti di bulan data terakhir — jangan hardcode: data kontrak bertambah.
+_last_month = max(str(c.get('tgl_kontrak') or '')[:7]
+                  for c in db_contract.get_contracts('all'))
+assert _all_ctx['bars_labels'][-1] == \
+    rekap_po._MONTH_NAMES[int(min('2026-11', _last_month)[5:7])], _all_ctx['bars_labels']
 assert (_all_ctx['grand_totals']['sd_bulan_ini']
         == _all_ctx['grand_totals']['sd_bulan_lalu']
         + _all_ctx['grand_totals']['bulan_ini']), _all_ctx['grand_totals']
@@ -410,5 +423,61 @@ _fallback = client.get('/kontrak/rekap-no-po?period=2000-01').get_data(as_text=T
 assert '<option value="all" selected>Semua Bulan</option>' in _fallback, \
     'periode tak tersedia tidak jatuh ke Semua Bulan'
 print(f'[7] dropdown periode OK: Semua Bulan + {len(_periods)} bulan data, default Semua Bulan')
+
+# --- 9. Filter Tipe Kontrak (opsi dari data import) + Hanya Vendor Prioritas ---
+_all_ctracts = db_contract.get_contracts('all')
+_tipe_opts = db_contract.get_tipe_kontrak_options()
+_tipe_sel = _html[_html.index('id="rpTipe"'):]
+_tipe_sel = _tipe_sel[:_tipe_sel.index('</select>')]
+assert re.findall(r'<option value="([^"]*)"', _tipe_sel) == ['Semua'] + _tipe_opts, \
+    f'opsi tipe tidak sesuai data import: {_tipe_opts}'
+assert '>Semua</option>' in _tipe_sel, 'opsi Semua tidak ter-render'
+assert 'id="rpPrioritas"' in _html and 'Hanya Vendor Prioritas' in _html, \
+    'checkbox Hanya Vendor Prioritas tidak ada di rail filter'
+
+def _rp_page(qs):
+    h = client.get('/kontrak/rekap-no-po' + qs).get_data(as_text=True)
+    return h, len(re.findall(r'data-bucket="', h))
+
+_h, _n = _rp_page('?tipe=Jasa')
+_n_jasa = sum(1 for c in _all_ctracts if (c.get('tipe_kontrak') or '').strip().lower() == 'jasa')
+assert _n == _n_jasa, f'tipe=Jasa: baris {_n} != {_n_jasa}'
+# KPI ikut tersaring: nilainya sama dengan build_rekap atas daftar Jasa saja.
+_jasa_ctx = rekap_po.build_rekap(db_contract.get_contracts('all', 'Jasa'),
+                                 date.today().year, date.today().month,
+                                 all_months=True, today=date.today())
+assert f'id="rpKpiSdi">{_money(_jasa_ctx["grand_totals"]["sd_bulan_ini"])}' in _h, \
+    'KPI S/D Bulan Ini tidak ikut tersaring tipe kontrak'
+
+_n_prio = sum(1 for c in _all_ctracts if int(c.get('prioritas') or 0) == 1)
+_h, _n = _rp_page('?prioritas=1')
+assert _n == _n_prio, f'prioritas=1: baris {_n} != {_n_prio}'
+assert re.search(r'id="rpPrioritas"[^>]*checked', _h), \
+    'checkbox prioritas tidak ter-render checked'
+
+_h, _n = _rp_page('?tipe=tidak-ada')
+assert _n == len(_all_ctracts), 'tipe tak dikenal harus jatuh ke Semua'
+
+_h, _n = _rp_page('?tipe=Jasa&prioritas=1')
+assert _n == 0 and 'Tidak Ada Kontrak Jasa Vendor Prioritas' in _h, \
+    'empty state filter kosong tidak menyebut filter aktif'
+assert 'Buka menu "Import Kontrak"' not in _h, \
+    'empty state karena filter tidak boleh menyuruh import'
+print(f'[8] filter kontrak OK: Semua {len(_all_ctracts)}, Jasa {_n_jasa}, '
+      f'prioritas {_n_prio}, kombinasi kosong + empty state')
+
+# --- 10. Item Pekerjaan bisa diklik → popup teks penuh (cell-expand.js) ---
+_item_tds = re.findall(r'<td class="rp-item-col"[^>]*>', _html)
+assert _item_tds, 'sel Item Pekerjaan (rp-item-col) tidak ditemukan'
+assert all('data-full=' in t for t in _item_tds), \
+    'sel Item Pekerjaan Rekap harus punya data-full agar bisa di-klik'
+_rp_rows = rekap_po.build_rekap(_all_ctracts, date.today().year, date.today().month,
+                                all_months=True, today=date.today())['rows']
+_full_ok = sum(1 for r in _rp_rows
+               if 'data-full="%s"' % htmlmod.escape(r['item_pekerjaan'] or '', quote=True)
+               in _html)
+assert _full_ok == len(_rp_rows), \
+    f'data-full Item Pekerjaan tidak memuat teks penuh ({_full_ok}/{len(_rp_rows)})'
+print(f'[9] Item Pekerjaan click-expand OK: {len(_item_tds)} sel ber-data-full')
 
 print('ALL CHECKS PASSED')
