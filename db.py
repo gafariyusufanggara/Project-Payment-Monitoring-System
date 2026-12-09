@@ -349,6 +349,9 @@ def get_levelansir_retensi(project_id=None):
             'persen_retensi': (ret / harga_exld * 100) if harga_exld else 0.0,
             'total': max(0, harga_exld - ret),
             'status_retensi': st_ret,
+            # Urutan tampil: yang perlu ditindak dulu. Data asli tetap urut
+            # lembar Excel, jadi halaman ini yang mengurutkan saat render.
+            'urut': {'Ditahan': 0, 'Cair Sebagian': 1, 'Belum Dibayar': 2, 'Lunas': 3}.get(st_ret, 9),
             'sisa_retensi': sisa_ret,
             'retensi_cair': cair,
             'project_id': r['project_id'] or '',

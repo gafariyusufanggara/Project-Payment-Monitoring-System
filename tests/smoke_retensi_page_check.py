@@ -4,7 +4,8 @@
 Memverifikasi:
 - status retensi turunan dari sisa DPP (Lunas/Ditahan/Cair Sebagian/Belum Dibayar);
 - KPI = jumlah kolom (retensi cair + belum cair = total retensi);
-- Nilai PPN = 11% x (Nilai DPP - Pot. Retensi);
+- tabel ringkas 7 kolom (Bayar DPP di baris kedua) + total per grup;
+- dasar PPN tampil sebagai catatan, bukan kartu/kolom tersendiri;
 - kolom Kode Biaya sudah tidak tampil;
 - nama rekanan, no invoice, no PO & deskripsi membawa data-full agar bisa diklik;
 - kolom Tgl Berkas Lengkap tidak ditambahkan di halaman levelansir.
@@ -27,7 +28,9 @@ app = appmod.app
 
 
 def render_levelansir():
-    groups = db.get_levelansir_retensi(None)
+    # Exclude Invoice disimpan di session, jadi query butuh request context.
+    with app.test_request_context('/levelansir-retensi'):
+        groups = db.get_levelansir_retensi(None)
     total = sum(g['total_retensi'] for g in groups)
     cair = sum(g['total_cair'] for g in groups)
     # Pecahan per status — harus sama persis dengan controllers/main.py.
@@ -107,10 +110,12 @@ assert ditahan > 0 or belum_ditahan > 0, 'KPI Retensi Ditahan & Belum Ditahan ti
 print(f'[3b] KPI Retensi Ditahan {ditahan:,.0f} + Belum Ditahan {belum_ditahan:,.0f} = {belum:,.0f} OK')
 
 # --- 4. Label & kolom halaman levelansir ---
-for label in ('Status Retensi', 'Nilai DPP', 'Nilai PPN', 'DPP Setelah Retensi',
-              'Bayar DPP',
+# Tabel ringkas 7 kolom: Nilai PPN & DPP Setelah Retensi tidak lagi jadi kolom
+# (angkanya sudah ada di Kontrak Detail) — hanya dasar PPN yang tampil sebagai
+# catatan di bawah KPI.
+for label in ('Status Retensi', 'Nilai DPP', 'Pot. Retensi',
               'Sisa Hutang Retensi', 'Total Retensi',
-              'Retensi Ditahan', 'Belum Ditahan'):
+              'Retensi Ditahan', 'Belum Ditahan', 'dasar PPN'):
     assert label in html, f'label hilang: {label}'
 # Label lama yang ambigu tidak boleh kembali.
 assert 'Retensi Belum Cair' not in html, 'KPI "Retensi Belum Cair" (ambigu) masih tampil'
@@ -130,21 +135,26 @@ assert 'Tgl Berkas Lengkap' not in html, 'kolom Tgl Berkas Lengkap tidak diminta
 assert 'cic-sub' not in html, 'paragraf keterangan panjang di bawah KPI masih tampil'
 print('[4] label & kolom levelansir OK')
 
-# --- 4c. Kolom Bayar DPP: urutan tepat setelah DPP Setelah Retensi ---
+# --- 4c. Tabel ringkas: 7 kolom, Bayar DPP pindah ke baris kedua, ada total grup ---
 _head = html[html.index('cic-table'):html.index('</thead>')]
 _labs = [re.sub(r'<[^>]+>', '', x).strip()
          for x in re.findall(r'<th\b[^>]*>([\s\S]*?)</th>', _head)]
-assert 'Bayar DPP' in _labs, f'kolom Bayar DPP hilang: {_labs}'
-_i = _labs.index('Bayar DPP')
-assert _labs[_i - 1] == 'DPP Setelah Retensi', \
-    f'Bayar DPP harus tepat setelah DPP Setelah Retensi, dapat: {_labs[_i - 1]}'
-assert _labs[_i + 1] == 'Sisa Hutang Retensi', \
-    f'Bayar DPP harus tepat sebelum Sisa Hutang Retensi, dapat: {_labs[_i + 1]}'
-# Nilai Bayar DPP benar-benar tampil (bukan kolom kosong).
+assert _labs == ['No. Invoice', 'No. PO / Kontrak', 'Deskripsi', 'Nilai DPP',
+                 'Pot. Retensi', 'Sisa Hutang Retensi', 'Status Retensi'], \
+    f'kolom tabel invoice retensi salah: {_labs}'
+# Bayar DPP benar-benar tampil sebagai baris kedua (bukan kolom yang dihapus).
 assert any(i['bayar_dpp'] > 0 for i in invoices), 'tidak ada invoice dengan bayar_dpp > 0'
-assert re.search(r'<td class="cell-money">\d[\d.]*</td>\s*<td class="cell-money">', html), \
-    'sel Bayar DPP tidak berisi angka'
-print(f'[4c] kolom Bayar DPP di posisi {_i}, urutan {_labs[_i-1]} -> Bayar DPP -> {_labs[_i+1]} OK')
+assert 'class="cic-cell-sub"' in html, 'sel baris kedua (Bayar DPP) tidak ter-render'
+_money = lambda v: f'{v:,.0f}'.replace(',', '.')
+assert any(f'Bayar {_money(i["bayar_dpp"])}' in html
+           for i in invoices if i['bayar_dpp'] > 0), \
+    'nilai Bayar DPP tidak ter-render'
+# Baris total per grup: bisa direkonsiliasi tanpa membuka spreadsheet.
+assert '<tfoot>' in html, 'baris total grup (tfoot) tidak ada'
+for g in groups:
+    assert f'Total {g["jumlah_invoice"]} invoice' in html, \
+        f'total grup {g["nama"]} tidak ter-render'
+print(f'[4c] tabel 7 kolom + Bayar DPP di baris kedua + total {len(groups)} grup OK')
 
 # --- 4b. Route asli: KPI benar-benar terisi (bukan jatuh ke 0 default) ---
 # render_levelansir() di atas memanggil render_template() manual, jadi keyword

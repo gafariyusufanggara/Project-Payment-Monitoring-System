@@ -740,7 +740,7 @@
 }
 .lp-card__hd .bi { color: var(--lp-primary); font-size: 0.85rem; }
 .lp-card__bd { padding: 12px 14px; }
-.lp-card__bd .chart-container { height: 190px; }
+.lp-card__bd .chart-container { height: 260px; }
 
 .lp-rail--jt { justify-content: space-between; gap: 10px; }
 .lp-jt ::selection { background: var(--lp-primary-ring); }

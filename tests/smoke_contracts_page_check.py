@@ -26,8 +26,10 @@ app = appmod.app
 
 EPS = 1.0  # toleransi pembulatan Rp 1 (harus sama dengan {% set eps %} di template)
 
-contracts = db_contract.get_contracts('all')
-summary = db_contract.get_summary('all')
+# Butuh request context: aturan exclude disimpan di session (services/exclusion).
+with app.test_request_context('/'):
+    contracts = db_contract.get_contracts('all')
+    summary = db_contract.get_summary('all')
 
 
 # --- 1. KPI = jumlah kolom (basis fallback yang sama) ---
@@ -70,7 +72,7 @@ def render_sisa(sisa):
         'sisa_tagihan': sisa, 'sisa_tagihan_ppn': sisa,
         'progres': 0.0, 'progres_ppn': 0.0, 'over': False, 'over_ppn': False,
         'status_invoice': 'Ada Invoice', 'jumlah_invoice': 2, 'total_dpp': 100.0,
-        'project_id': '', 'ppn_rate': 11.0,
+        'project_id': '', 'ppn_rate': 11.0, 'retensi': 0.0,
         # Pencocokan termin — pill dirender dari dict ini (bukan query ulang).
         'termin_cocok': db_contract.termin_progress(
             [{'nilai': 100.0, 'label': 'Termin 1', 'urutan_no': 1}], sisa),
@@ -122,7 +124,7 @@ _c_belum = {
     'sisa_tagihan': 220.0, 'sisa_tagihan_ppn': 24.2,
     'progres': 0.0, 'progres_ppn': 0.0, 'over': False, 'over_ppn': False,
     'status_invoice': 'Ada Invoice', 'jumlah_invoice': 1, 'total_dpp': 220.0,
-    'project_id': '', 'ppn_rate': 11.0,
+    'project_id': '', 'ppn_rate': 11.0, 'retensi': 0.0,
     'termin_cocok': db_contract.termin_progress(
         [{'nilai': 44.0, 'label': 'Termin 1', 'urutan_no': 1},
          {'nilai': 176.0, 'label': 'Termin 2', 'urutan_no': 2}], 44.0),
@@ -175,13 +177,14 @@ _hdr = [re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', th)).strip() for th in
         re.findall(r'<th[^>]*>(.*?)</th>', _leaf_row, re.S)]
 _hdr = [_h for _h in _hdr if _h][:18]
 _expected = ['No.', 'Vendor / Rekanan', 'Item Pekerjaan', 'Metode Bayar',
-             'Nilai DPP', 'Ditagih DPP', 'Dibayar DPP (Rp)', 'Progres DPP (%)',
-             'Nilai PPN', 'Ditagih PPN', 'Dibayar PPN (Rp)', 'Progres PPN (%)',
-             'Belum Ditagih (DPP)', 'Sisa Hutang (DPP)',
-             'Belum Ditagih (PPN)', 'Sisa Hutang (PPN)',
+             'Kontrak DPP', 'Ditagih DPP', 'Dibayar DPP (Rp)', 'Progres DPP (%)',
+             'Sisa Hutang (DPP)',
+             'Kontrak PPN', 'Ditagih PPN', 'Dibayar PPN (Rp)', 'Progres PPN (%)',
+             'Sisa Hutang (PPN)',
+             'Belum Ditagih (DPP)', 'Belum Ditagih (PPN)',
              'Termin Ditagih', 'Jml Invoice']
 assert _hdr == _expected, f'urutan kolom salah:\n{_hdr}\n!=\n{_expected}'
-print('[4b] urutan kolom OK: Identitas (4) -> DPP (4) -> PPN (4) -> Sisa (4) -> Status (2)')
+print('[4b] urutan kolom OK: Identitas (5) -> DPP (4) -> PPN (5) -> Kontrak Belum Ditagih (2) -> Status (2)')
 
 # --- 4b1. Baris grup kolom: label + rentang span harus menutup 18 kolom ---
 _grow = _trows[0]
@@ -189,18 +192,18 @@ _gtxt = [htmlmod.unescape(re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', th)).strip
          for th in re.findall(r'<th[^>]*>(.*?)</th>', _grow, re.S)]
 _gspans = [(int(a), int(b)) for a, b in
            re.findall(r'data-gstart="(\d+)"\s+data-gspan="(\d+)"', _grow)]
-assert _gtxt == ['Identitas', 'DPP', 'PPN', 'Sisa & Hutang', 'Status'], \
+assert _gtxt == ['Identitas', 'DPP', 'PPN', 'Kontrak Belum Ditagih', 'Status'], \
     f'label grup kolom salah: {_gtxt}'
-assert [a for a, _ in _gspans] == [0, 4, 8, 12, 16], \
+assert [a for a, _ in _gspans] == [0, 5, 9, 14, 16], \
     f'data-gstart grup salah: {_gspans}'
-assert [b for _, b in _gspans] == [4, 4, 4, 4, 2], \
+assert [b for _, b in _gspans] == [5, 4, 5, 2, 2], \
     f'data-gspan grup salah: {_gspans}'
 assert sum(b for _, b in _gspans) == 18, \
     f'total span grup {sum(b for _, b in _gspans)} != 18 kolom'
 assert all(re.search(r'class="[^"]*kc-grp-(id|dpp|ppn|sisa|stat)', th)
            for th in re.findall(r'<th[^>]*data-gspan[^>]*>', _grow)), \
     'setiap sel grup harus punya kelas warna kc-grp-*'
-print('[4b1] grup kolom OK: Identitas | DPP | PPN | Sisa & Hutang | Status (4/4/4/4/2 = 18)')
+print('[4b1] grup kolom OK: Identitas | DPP | PPN | Kontrak Belum Ditagih | Status (5/4/5/2/2 = 18)')
 
 # --- 4b2. Urut ALAMIAH menurut No. PO/Kontrak ---
 # Regresi: ORDER BY teks membuat "PB.10" < "PB.9" dan "PB.100" < "PB.2",
@@ -225,10 +228,14 @@ assert _key('PB.001/PO')[0] == 0, 'kontrak berangka harus dapat penanda urutan 0
 _keys = [_key(c['no_kontrak']) for c in contracts]
 assert _keys == sorted(_keys), 'get_contracts() tidak urut menurut No. PO'
 if contracts:
-    _min = min(_key(c['no_kontrak'])[2] for c in contracts)
-    assert _key(contracts[0]['no_kontrak'])[2] == _min, \
-        (f'kontrak pertama {contracts[0]["no_kontrak"]!r} bukan nomor terkecil '
-         f'({_min})')
+    # "Terkecil" hanya berlaku di dalam satu skema penomoran (prefix sama):
+    # 014/SPMK (tanpa prefix) dan PB.001/PO sengaja dikelompokkan per prefix.
+    _pref = _key(contracts[0]['no_kontrak'])[:2]
+    _grp = [c for c in contracts if _key(c['no_kontrak'])[:2] == _pref]
+    _min = min(_key(c['no_kontrak'])[2] for c in _grp)
+    assert _key(_grp[0]['no_kontrak'])[2] == _min, \
+        (f'kontrak pertama {_grp[0]["no_kontrak"]!r} bukan nomor terkecil '
+         f'di prefix-nya ({_min})')
 
 # (d) urutan baris di HTML == urutan get_contracts().
 _html_nos = re.findall(r'data-no-kontrak="([^"]*)"', html)
@@ -268,7 +275,7 @@ assert 'bi-exclamation' in base_src, \
 # Badge ikon tak boleh menampilkan angka sebagai TEKS tampil: hanya ikon di
 # dalam span badge. (po_review_count boleh muncul di atribut title tooltip.)
 import re as _re  # noqa: E402
-_badge = _re.search(r'<span class="nav-badge[^"]*nav-badge-icon"[^>]*>(.*?)</span>',
+_badge = _re.search(r'<span class="nav-badge[^"]*nav-badge-icon[^"]*"[^>]*>(.*?)</span>',
                     base_src, _re.S)
 assert _badge, "span badge ikon Progress Kontrak tak ditemukan di base.html"
 _inner = _badge.group(1)
@@ -327,11 +334,12 @@ _client = app.test_client()
 with _client.session_transaction() as _sess:
     _sess['authed'] = True
 _cid, _invs = None, []
-for _c in contracts:
-    _rows_inv = db_contract.get_contract_invoices(_c['no_kontrak'])
-    if _rows_inv:
-        _cid, _invs = _c['id'], _rows_inv
-        break
+with app.test_request_context('/'):
+    for _c in contracts:
+        _rows_inv = db_contract.get_contract_invoices(_c['no_kontrak'])
+        if _rows_inv:
+            _cid, _invs = _c['id'], _rows_inv
+            break
 assert _cid, 'tidak ada kontrak dengan invoice untuk uji detail'
 _det = _client.get(f'/kontrak/{_cid}')
 assert _det.status_code == 200, f'detail kontrak HTTP {_det.status_code}'
@@ -344,66 +352,79 @@ assert _det_html.count('class="cell-desc cell-invno" data-full=') == len(_invs),
     'setiap sel No. Invoice harus terpotong + punya data-full (bisa diklik)'
 assert '.kd-table [data-full].cx-on { cursor: pointer; }' in _det_html, \
     'CSS affordance klik (.cx-on) tak ada di halaman detail'
-assert (_det_html.index('<th>Tgl Berkas Lengkap</th>')
-        < _det_html.index('<th>Tgl Jatuh Tempo</th>')
-        < _det_html.index('<th>Deskripsi</th>')), \
-    'kolom Tgl Jatuh Tempo harus setelah Tgl Berkas Lengkap'
 def _dmy(_v):
     _p = str(_v or '').split('-')
     return f'{_p[2]}-{_p[1]}-{_p[0]}' if len(_p) == 3 and all(_p) else '-'
+assert '>Berkas Lengkap: ' in _det_html and 'class="kd-cell-sub"' in _det_html, \
+    'Tgl Berkas Lengkap harus tampil sebagai baris kedua di sel No. Invoice'
+assert all(f'Berkas Lengkap: {_dmy(_i["tgl_terima"])}' in _det_html for _i in _invs), \
+    'nilai Tgl Berkas invoice tidak ter-render dalam format DD-MM-YYYY'
+assert (_det_html.index('<th>Jatuh Tempo</th>')
+        < _det_html.index('<th>Deskripsi</th>')), \
+    'kolom Jatuh Tempo harus sebelum Deskripsi'
 assert all(_dmy(_i['jth_tempo']) in _det_html for _i in _invs), \
     'nilai Tgl Jatuh Tempo invoice tidak ter-render dalam format DD-MM-YYYY'
 print(f'[7] detail kontrak: {len(_invs)} invoice, No. Invoice + Deskripsi clickable, '
       f'Tgl Jatuh Tempo OK')
 
 
-# --- 7b. Kolom Retensi pada tabel invoice (tepat setelah Pot. PPH) ---
-# Sumber: kolom asli "POT. RETENSI" pada tabel hutang, diteruskan sebagai
-# inv['pot_retensi'] oleh get_contract_invoices().
+# --- 7b. Tabel invoice ringkas: 9 kolom, tanggal di baris kedua ---
+# Tiga kolom lebar (Tgl Berkas, Tgl Bayar DPP/PPN) dan Pot. PPh dipindah ke
+# baris kedua / modal detail supaya tabel muat tanpa scroll di layar 1280.
 _seg = _det_html[_det_html.index('Invoice dengan No. Kontrak Ini'):]
 _seg = _seg[:_seg.index('</section>')]
 _th = [re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', t)).strip()
        for t in re.findall(r'<th[^>]*>(.*?)</th>',
                            re.search(r'<thead>(.*?)</thead>', _seg, re.S).group(1),
                            re.S)]
-assert 'Retensi' in _th, f'kolom Retensi tidak ada pada tabel invoice: {_th}'
-assert _th[_th.index('Pot. PPH') + 1] == 'Retensi', \
-    f'Retensi harus TEPAT setelah Pot. PPH, urutan: {_th}'
-assert len(_th) == 14, f'jumlah kolom tabel invoice: {len(_th)}, harusnya 14'
-assert _th[_th.index('Bayar DPP') + 1] == 'Tgl Bayar DPP', \
-    f'Tgl Bayar DPP harus TEPAT setelah Bayar DPP, urutan: {_th}'
-assert _th[_th.index('Bayar PPN') + 1] == 'Tgl Bayar PPN', \
-    f'Tgl Bayar PPN harus TEPAT setelah Bayar PPN, urutan: {_th}'
+_basis = ['No. Invoice', 'Jatuh Tempo', 'Deskripsi', 'Nilai DPP',
+          'Bayar DPP', 'Sisa DPP', 'Nilai PPN', 'Bayar PPN', 'Sisa PPN']
+assert _th == _basis, \
+    f'urutan kolom tabel invoice salah: {_th}'
+assert 'Pot. PPH' not in _th and 'Tgl Bayar DPP' not in _th and 'Retensi' not in _th, \
+    'kolom yang sudah pindah ke baris kedua/modal masih ada'
+assert 'class="kd-cell-sub"' in _det_html, \
+    'sel dua baris (tanggal berkas/bayar) tidak ter-render'
 
 # Setiap baris punya jumlah <td> = jumlah kolom (tidak ada sel bergeser).
 _body = re.search(r'<tbody>(.*?)</tbody>', _seg, re.S).group(1)
-_trs = re.findall(r'<tr>(.*?)</tr>', _body, re.S)
+_trs = re.findall(r'<tr[^>]*>(.*?)</tr>', _body, re.S)
 assert _trs, 'tabel invoice kosong'
-assert {len(re.findall(r'<td', _r)) for _r in _trs} == {14}, \
-    'jumlah <td> per baris tidak sama dengan 14 kolom'
+assert {len(re.findall(r'<td', _r)) for _r in _trs} == {len(_th)}, \
+    f'jumlah <td> per baris tidak sama dengan {len(_th)} kolom'
 
-# Nilai retensi benar-benar ter-render (bukan hanya header).
+# Nilai retensi benar-benar ter-render (bukan hanya header), hanya bila ada.
 _money = app.jinja_env.filters['money']
-_bln = [  # kontrak ber-retensi: cari yang punya nilai retensi
-    _c for _c in contracts
-    if any(_i['pot_retensi'] for _i in db_contract.get_contract_invoices(_c['no_kontrak']))]
+_bln = []  # kontrak ber-retensi: cari yang punya nilai retensi
+_inv_r = []
+with app.test_request_context('/'):
+    for _c in contracts:
+        _rows = db_contract.get_contract_invoices(_c['no_kontrak'])
+        if any(_i['pot_retensi'] for _i in _rows):
+            _bln.append(_c)
 assert _bln, 'tidak ada data retensi di DB untuk diuji'
 _cr = _bln[0]
-_inv_r = db_contract.get_contract_invoices(_cr['no_kontrak'])
+with app.test_request_context('/'):
+    _inv_r = db_contract.get_contract_invoices(_cr['no_kontrak'])
 _hr = _client.get(f'/kontrak/{_cr["id"]}').get_data(as_text=True)
 _sr = _hr[_hr.index('Invoice dengan No. Kontrak Ini'):]
 _sr = _sr[:_sr.index('</section>')]
-_trr = re.findall(r'<tr>(.*?)</tr>',
+_thr = [re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', t)).strip()
+        for t in re.findall(r'<th[^>]*>(.*?)</th>',
+                            re.search(r'<thead>(.*?)</thead>', _sr, re.S).group(1), re.S)]
+assert _thr == _basis, \
+    f'kolom tabel invoice kontrak ber-retensi harus sama: {_thr}'
+_trr = re.findall(r'<tr[^>]*>(.*?)</tr>',
                   re.search(r'<tbody>(.*?)</tbody>', _sr, re.S).group(1), re.S)
 _ada = 0
 for _i in _inv_r:
     if _i['pot_retensi']:
-        assert any(_money(_i['pot_retensi']) in _r for _r in _trr), \
+        assert any(f'Retensi {_money(_i["pot_retensi"])}' in _r for _r in _trr), \
             f'retensi {_money(_i["pot_retensi"])} tidak tampil di baris'
         _ada += 1
 assert _ada, 'nilai retensi tidak ter-render satupun'
-print(f'[7b] kolom Retensi OK (setelah Pot. PPH, 14 kolom, '
-      f'{_ada} nilai tampil di {_cr["no_kontrak"]})')
+print(f'[7b] tabel invoice ringkas OK ({len(_th)} kolom, '
+      f'{_ada} nilai retensi di {_cr["no_kontrak"]})')
 
 
 # --- 7c. Jadwal Termin: kolom "Status DPP" + "Status PPN" (4 status) ---
@@ -419,7 +440,7 @@ def _pills(html):
 
 
 _valid = {'Lunas', 'Bayar Sebagian', 'Ditagih Sebagian', 'Belum Ditagih',
-          'Belum Dibayar', 'Ditagih & Bayar Sebagian'}
+          'Belum Dibayar', 'Ditagih & Bayar Sebagian', 'Sisa Retensi'}
 _tseg = _termin_seg(_det_html)
 for _hdr in ('Status DPP', 'Status PPN'):
     assert _hdr in _tseg, f'header "{_hdr}" tidak ada di Jadwal Termin'
@@ -458,12 +479,13 @@ for _c in contracts:
             _lab = _t['status_' + _kind]
             _ton = _t['status_tone_' + _kind]
             _totals[_kind.upper()][_lab] += 1
-            assert _ton in ('ok', 'jalan', 'belum', 'warn'), \
+            assert _ton in ('ok', 'jalan', 'belum', 'warn', 'retensi'), \
                 f"{_c['no_kontrak']}: tone {_ton}"
             _cocok = _t['cocok_status' if _kind == 'dpp' else 'cocok_status_ppn']
             _byr = float(_t['dibayar_termin' if _kind == 'dpp'
                               else 'dibayar_ppn_termin'])
             _pagu_k = float(_t['nilai' if _kind == 'dpp' else 'ppn'] or 0)
+            _ret_k = float(_t.get('retensi') or 0) if _kind == 'dpp' else 0.0
             _nol = _byr <= 1.0
             _lunas = abs(_pagu_k - _byr) <= 1.0
             if _cocok == 'belum':
@@ -474,6 +496,8 @@ for _c in contracts:
                 _want = 'Belum Dibayar'
             elif _lunas:
                 _want = 'Lunas'
+            elif _ret_k > 0 and (_pagu_k - _byr) - _ret_k <= 1.0:
+                _want = 'Sisa Retensi'
             else:
                 _want = 'Bayar Sebagian'
             if _lab != _want:
@@ -499,11 +523,12 @@ assert 'Belum Ditagih (DPP)' in _det2, \
     'label Belum Ditagih (DPP) tidak ditemukan di detail'
 assert 'Sisa Hutang Kontrak' not in _det2, \
     'label lama Sisa Hutang Kontrak masih ada di detail'
-_cd = db_contract.get_contract(_cid)
-assert 'Daftar Kontrak</a>' in _det2, \
-    'tombol kembali harus berlabel Daftar Kontrak'
+with app.test_request_context('/'):
+    _cd = db_contract.get_contract(_cid)
+# Navigasi balik kini lewat sidebar (tombol "Daftar Kontrak" di topbar sudah
+# tidak ada), jadi yang diuji: nomor kontrak tampil di header halaman.
 assert f'>{_cd["no_kontrak"]}</span>' in _det2, \
-    'nomor kontrak/PO tidak tampil di sebelah tombol Daftar Kontrak'
+    'nomor kontrak/PO tidak tampil di header detail'
 assert re.search(r'id="pageTitle".{0,400}?' + re.escape(_cd['vendor']), _det2, re.S), \
     'nama vendor/rekanan tidak tampil di topbar'
 if _cd.get('item_pekerjaan'):
@@ -576,7 +601,7 @@ for _lbl, _tertagih, _sisa in (
         ('DPP', summary['total_tertagih'], summary['total_sisa_hutang']),
         ('PPN', summary['total_tertagih_ppn'], summary['total_sisa_hutang_ppn'])):
     _pct = round(_sisa / _tertagih * 100, 1) if _tertagih > 0 else 0
-    assert f'{_pct}% dari {_money9(_tertagih)} yang sudah ditagih belum dibayar' in _html9, \
+    assert f'{_pct}% dari tagihan belum dibayar' in _html9, \
         f'rasio "belum dibayar dari yang sudah ditagih" {_lbl} tidak sesuai'
 # Hint "X kontrak masih ada utang · Y sudah lunas" sudah DIHAPUS (membuat
 # kartu KPI melebar). Pastikan tidak muncul lagi.
@@ -591,7 +616,7 @@ print(f'[9] KPI Sisa Hutang (utang nyata) OK: '
       f'PPN {summary["total_sisa_hutang_ppn"]:,.0f}')
 
 # --- 10. Kolom Bayar DPP/PPN (Rp): merah hanya bila nominal > 0 ---
-_paid_red = _html9.count('class="cell-money text-danger" style="font-weight:700"')
+_paid_red = len(re.findall(r'<td class="cell-money text-danger"[^>]*>', _html9))
 _paid_expected = (sum(1 for c in contracts if (c['dibayar'] or 0) > 1.0)
                   + sum(1 for c in contracts if (c['dibayar_ppn'] or 0) > 1.0))
 assert _paid_red == _paid_expected, \
@@ -668,8 +693,8 @@ for _cls in ('contracts.html', 'contract_detail.html'):
         f'{_cls}: frasa lama "termasuk yang belum ditagih" masih ada'
     assert 'Terdiri dari' not in _src, \
         f'{_cls}: penjelasan lama "Terdiri dari ..." sudah digantikan kolom terpisah'
-assert 'Sisa hutang: ' in _html9, \
-    'hint KPI harus memakai label "Sisa hutang"'
+assert 'Belum ditagih: ' in _html9, \
+    'keterangan pipeline "Belum ditagih" hilang dari kartu Sisa Hutang'
 print('[11c] istilah Belum Ditagih vs Sisa Hutang konsisten OK')
 
 # --- 11d. Detail kontrak: grup identitas, proyek, dan metode penetapan ---
@@ -678,7 +703,7 @@ _detail = client.get(f'/kontrak/{_detail_id}').get_data(as_text=True)
 _read = re.search(r'<dl class="kd-def" id="kdRead">(.*?)</dl>', _detail, re.S)
 assert _read, 'blok baca Identitas Kontrak tidak ditemukan'
 _read_groups = re.findall(r'<div class="kd-def__sec">(.*?)</div>', _read.group(1))
-assert _read_groups == ['Identitas Kontrak', 'Nilai &amp; Pajak',
+assert _read_groups == ['Nilai &amp; Pajak',
                         'Pekerjaan &amp; Jadwal', 'Status Penagihan'], \
     f'urutan grup Identitas Kontrak salah: {_read_groups}'
 assert 'Metode Penetapan' not in _read.group(1), \
@@ -690,7 +715,7 @@ assert _form_groups == ['Identitas Kontrak', 'Nilai &amp; Pajak', 'Pekerjaan &am
     f'grup form Identitas Kontrak salah: {_form_groups}'
 for _field in ('project_id', 'nilai_kontrak', 'ppn_rate',
                'metode_pembayaran', 'tipe_pekerjaan', 'item_pekerjaan',
-               'tgl_kontrak', 'tgl_selesai', 'durasi_termin'):
+               'tgl_kontrak', 'tgl_selesai'):
     assert f'name="{_field}"' in _form.group(0), f'field {_field} tidak ada di form'
 assert 'name="metode_penetapan"' not in _form.group(0), \
     'metode penetapan tidak perlu tampil di form'
@@ -702,7 +727,7 @@ assert re.search(r'<div class="kd-s4">\s*<label class="kd-label" for="project_id
                  _form.group(0))
 assert re.search(r'<div class="kd-s8">\s*<label class="kd-label" for="tipe_kontrak">',
                  _form.group(0)), 'Tipe Kontrak di form harus mulai sejajar dengan PPN di bawahnya'
-print(f'[11d] detail kontrak OK: 4 grup baca, 3 grup form, proyek editable tanpa metode penetapan')
+print(f'[11d] detail kontrak OK: 3 grup baca, 3 grup form, proyek editable tanpa metode penetapan')
 
 
 print('ALL CHECKS PASSED')

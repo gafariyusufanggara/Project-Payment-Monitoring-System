@@ -21,7 +21,12 @@
   .cic-wrap { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .cic-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .cic-count { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: #667080; }
-  .cic-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .cic-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  /* Baris rekonsiliasi: angka yang tidak sejajar dengan 3 kartu (sudah dibayar,
+     dasar PPN) tetap terbaca tanpa dijadikan kartu ke-4. */
+  .cic-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 0.72rem; color: #4d5766; margin: -4px 2px 0; }
+  .cic-note strong { font-variant-numeric: tabular-nums; font-weight: 700; color: #333333; }
+  .cic-note .cic-note-sep { color: #a3a8af; }
   .cic-group {
     background: #fff; border: 1px solid #e3e5e8; border-radius: 16px;
     box-shadow: 0 1px 3px rgba(51, 51, 51,.05); overflow: hidden;
@@ -45,14 +50,14 @@
   .ds-badge-amber { background: #fdf6d8; color: #8a6d00; }
   .ds-badge-gray { background: #eef0f2; color: #4d5766; }
   .cic-body { overflow-x: auto; }
-  .cic-table { width: 100%; font-size: 0.78rem; border-collapse: separate; border-spacing: 0; min-width: 1060px; }
+  .cic-table { width: 100%; font-size: 0.78rem; border-collapse: separate; border-spacing: 0; min-width: 900px; }
   .cic-table thead th {
     background: #f7f8f9; color: #4d5766; font-size: 0.7rem; font-weight: 700;
-    text-transform: uppercase; letter-spacing: .6px; padding: 10px 14px;
+    text-transform: uppercase; letter-spacing: .6px; padding: 10px 12px;
     border-bottom: 2px solid #e3e5e8; white-space: nowrap; text-align: left;
   }
   .cic-table thead th.num { text-align: right; }
-  .cic-table tbody td { padding: 9px 14px; border-bottom: 1px solid #eef0f2; vertical-align: middle; color: #333333; }
+  .cic-table tbody td { padding: 9px 12px; border-bottom: 1px solid #eef0f2; vertical-align: middle; color: #333333; }
   .cic-table tbody tr:last-child td { border-bottom: none; }
   .cic-table tbody tr:hover td { background: #f7f8f9; }
   .cic-table .cell-money {
@@ -61,6 +66,16 @@
   }
   .cic-table .cell-dim { font-family: "JetBrains Mono", monospace; font-size: 0.78rem; color: #4d5766; font-variant-numeric: tabular-nums; }
   .cic-table .cell-desc { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Deskripsi: 2 baris, bukan 1 — 48/48 sel terpotong saat hanya 1 baris.
+     Clamp harus di elemen dalam <td>, bukan di <td> (display:-webkit-box
+     pada sel tabel merusak layout baris). */
+  .cic-table .cic-desc {
+    max-width: 220px; overflow: hidden; display: -webkit-box;
+    white-space: normal; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+  .cic-cell-sub { display: block; font-size: 0.66rem; font-weight: 500; color: #667080; font-variant-numeric: tabular-nums; }
+  .cic-table tfoot td { padding: 9px 12px; border-top: 2px solid #e3e5e8; background: #fbfcfd; font-weight: 700; color: #333333; }
+  .cic-table tfoot .cell-money { font-weight: 700; }
   .cic-table .cell-invno { max-width: 140px; }
   .cic-table .cell-po { max-width: 160px; }
   .cic-rekanan.cx-on,
@@ -71,6 +86,8 @@
   .cic-table [data-full].cx-on:focus-visible { outline: 2px solid #005691; outline-offset: 2px; border-radius: 4px; }
   ::selection { background: #eaf0f6; }
   @media (max-width: 1024px) { .cic-kpis { grid-template-columns: repeat(2, 1fr); } }
+  /* Angka Rp 11 digit tidak muat di kartu 2 kolom @375 (isi 201px > kartu 167px). */
+  @media (max-width: 560px) { .cic-kpis { grid-template-columns: 1fr; } }
   @media (max-width: 768px) {
     .cic-rekanan { flex-basis: 100%; white-space: normal; }
   }
@@ -81,8 +98,8 @@
 
 <div class="cic-wrap animate-in">
   <div class="cic-kpis">
-    <div class="ds-kpi ds-kpi--compact ds-kpi--err" tabindex="0" title="Jumlah seluruh potongan retensi (POT. RETENSI) — utang proyek ke vendor yang ditahan sampai pekerjaan selesai / syarat kontrak terpenuhi.">
-      <div class="kpi-ico kpi-ico--rose"><i class="bi bi-shield-lock"></i></div>
+    <div class="ds-kpi ds-kpi--compact" tabindex="0" title="Jumlah seluruh potongan retensi (POT. RETENSI) — utang proyek ke vendor yang ditahan sampai pekerjaan selesai / syarat kontrak terpenuhi.">
+      <div class="kpi-ico kpi-ico--blue"><i class="bi bi-shield-lock"></i></div>
       <div><div class="ds-kpi__label">Total Retensi</div><div class="ds-kpi__value">{{ total_retensi|money }}</div></div>
     </div>
     <div class="ds-kpi ds-kpi--compact ds-kpi--warn" tabindex="0" title="DPP sudah lunas, jadi retensi penuh sedang ditahan dan tinggal dibayarkan ke vendor.">
@@ -90,14 +107,15 @@
       <div><div class="ds-kpi__label">Retensi Ditahan</div><div class="ds-kpi__value">{{ retensi_ditahan|money }}</div></div>
     </div>
     <div class="ds-kpi ds-kpi--compact" tabindex="0" title="DPP belum lunas atau belum ada pembayaran sama sekali, sehingga retensi belum masuk tahap penahanan.">
-      <div class="kpi-ico kpi-ico--blue"><i class="bi bi-hourglass-split"></i></div>
+      <div class="kpi-ico kpi-ico--slate"><i class="bi bi-hourglass-split"></i></div>
       <div><div class="ds-kpi__label">Belum Ditahan</div><div class="ds-kpi__value">{{ retensi_belum_ditahan|money }}</div></div>
     </div>
-    <div class="ds-kpi ds-kpi--compact" tabindex="0" title="Nilai DPP setelah dikurangi potongan retensi — dasar perhitungan PPN 11%.">
-      <div class="kpi-ico kpi-ico--blue"><i class="bi bi-calculator"></i></div>
-      <div><div class="ds-kpi__label">DPP Setelah Retensi</div><div class="ds-kpi__value">{{ total_setelah_retensi|money }}</div></div>
-    </div>
   </div>
+  <p class="cic-note">
+    <span>Sudah dibayar <strong>{{ total_cair|money }}</strong>{% if total_retensi %} ({{ (total_cair / total_retensi * 100)|round(1) }}%){% endif %}</span>
+    <span class="cic-note-sep">&middot;</span>
+    <span>DPP setelah retensi <strong>{{ total_setelah_retensi|money }}</strong> (dasar PPN)</span>
+  </p>
 
   <div class="cic-toolbar">
     <div class="ds-search ft-search">
@@ -119,36 +137,31 @@
         onkeydown="if(event.target.closest('[data-full].cx-on'))return;if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
         <i class="bi bi-chevron-down cic-chevron" aria-hidden="true"></i>
         <span class="cic-rekanan" data-full="{{ lv.nama }}" title="{{ lv.nama }}">{{ lv.nama }}</span>
-        <span class="cic-count-pill">{{ lv.jumlah_invoice }}&times; invoice</span>
-        <span class="ds-badge ds-badge-amber" title="Total utang retensi {{ lv.total_retensi|money }} · sudah dibayar {{ lv.total_cair|money }} · sisa utang {{ lv.total_sisa_retensi|money }}">Retensi {{ lv.total_retensi|money }}</span>
+        {% set _aktif = lv.invoices|selectattr('status_retensi', 'in', ['Ditahan', 'Cair Sebagian'])|list|length %}
+        <span class="cic-count-pill">{{ lv.jumlah_invoice }} inv</span>
+        <span class="ds-badge ds-badge-{{ 'green' if lv.total_sisa_retensi <= 0.5 else ('amber' if _aktif else 'gray') }}" title="Total retensi {{ lv.total_retensi|money }} · sudah dibayar {{ lv.total_cair|money }} · sisa {{ lv.total_sisa_retensi|money }}">Sisa {{ lv.total_sisa_retensi|money }}</span>
       </div>
       <div class="cic-body">
         <table class="cic-table">
           <thead>
             <tr>
-              <th>No. Invoice</th>
-              <th>No. PO / Kontrak</th>
-              <th>Deskripsi</th>
-              <th class="num">Nilai DPP</th>
-              <th class="num">Pot. Retensi</th>
-              <th class="num" title="11% × (Nilai DPP − Pot. Retensi)">Nilai PPN</th>
-              <th class="num">DPP Setelah Retensi</th>
-              <th class="num" title="DPP yang sudah dibayar ke vendor. Retensi baru ditahan setelah angka ini mencapai DPP Setelah Retensi.">Bayar DPP</th>
-              <th class="num">Sisa Hutang Retensi</th>
-              <th>Status Retensi</th>
+              <th scope="col">No. Invoice</th>
+              <th scope="col">No. PO / Kontrak</th>
+              <th scope="col">Deskripsi</th>
+              <th scope="col" class="num">Nilai DPP</th>
+              <th scope="col" class="num">Pot. Retensi</th>
+              <th scope="col" class="num" title="Retensi yang masih ditahan untuk invoice ini (sisa DPP yang menutup potongan retensi)">Sisa Hutang Retensi</th>
+              <th scope="col">Status Retensi</th>
             </tr>
           </thead>
           <tbody>
-            {% for inv in lv.invoices %}
+            {% for inv in lv.invoices|sort(attribute='urut') %}
             <tr>
               <td class="cell-dim"><div class="cell-desc cell-invno" data-full="{{ inv.no_invoice or '' }}" title="{{ inv.no_invoice or '' }}">{{ inv.no_invoice or '-' }}</div></td>
               <td class="cell-dim"><div class="cell-desc cell-po" data-full="{{ inv.no_po or '' }}" title="{{ inv.no_po or '' }}">{{ inv.no_po or '-' }}</div></td>
-              <td class="cell-desc" data-full="{{ inv.deskripsi }}" title="{{ inv.deskripsi }}">{{ inv.deskripsi or '-' }}</td>
-              <td class="cell-money">{{ inv.harga_exld|money if inv.harga_exld else '-' }}</td>
+              <td><div class="cic-desc" data-full="{{ inv.deskripsi }}" title="{{ inv.deskripsi }}">{{ inv.deskripsi or '-' }}</div></td>
+              <td class="cell-money">{{ inv.harga_exld|money if inv.harga_exld else '-' }}{% if inv.bayar_dpp %}<span class="cic-cell-sub">Bayar {{ inv.bayar_dpp|money }}</span>{% endif %}</td>
               <td class="cell-money">{{ inv.nilai_retensi|money }}</td>
-              <td class="cell-money">{{ inv.nilai_ppn|money }}</td>
-              <td class="cell-money">{{ inv.total|money }}</td>
-              <td class="cell-money">{{ inv.bayar_dpp|money }}</td>
               <td class="cell-money">{{ inv.sisa_retensi|money }}</td>
               <td>
                 {% if inv.status_retensi == 'Lunas' %}
@@ -161,10 +174,18 @@
                 <span class="ds-badge ds-badge-gray" title="Sisa DPP {{ (inv.harga_exld - inv.bayar_dpp)|money }} — retensi {{ inv.sisa_retensi|money }} belum masuk tahap ditahan">Belum Ditahan</span>
                 {% endif %}
               </td>
-
             </tr>
             {% endfor %}
           </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="3">Total {{ lv.jumlah_invoice }} invoice</td>
+              <td class="cell-money">{{ lv.invoices|sum(attribute='harga_exld')|money }}</td>
+              <td class="cell-money">{{ lv.total_retensi|money }}</td>
+              <td class="cell-money">{{ lv.total_sisa_retensi|money }}</td>
+              <td></td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </section>

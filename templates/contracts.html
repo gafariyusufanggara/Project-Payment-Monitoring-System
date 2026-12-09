@@ -26,24 +26,21 @@
      min-width: 0 mencegah grid KPI meluber saat sidebar terbuka. */
   .kc-wrap { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .kc-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .kc-kpis .ds-kpi-group-label { grid-column: 1 / -1; margin: 2px 2px -2px; }
+  /* Tinggi seragam antar-baris: kartu Sisa Hutang punya bar progres, kartu
+     lain hanya satu baris hint. Tanpa min-height, baris 2 lebih tinggi. */
+  .kc-kpis .ds-kpi { min-height: 104px; }
   /* Bar pelunasan tagihan di kartu Sisa Hutang.
      Segmen 1 (hijau) = sudah dibayar, segmen 2 (merah) = belum dibayar —
      dua ini 100% dari "yang sudah ditagih", jadi langsung terbaca berapa
-     bagian tagihan yang belum dibayar. Segmen 3 (abu) = belum ditagih
-     (pipeline, BUKAN utang), ditampilkan terpisah agar tidak mengaburkan. */
+     bagian tagihan yang belum dibayar. Pipeline "belum ditagih" tidak
+     divisualkan di sini (bukan utang); angkanya ada di title kartu. */
   .kc-kpi-split { margin-top: 6px; max-width: 240px; }
   .kc-kpi-split__bar { display: flex; height: 7px; border-radius: 6px; overflow: hidden; background: #e8ecf1; }
   .kc-kpi-split__seg { display: block; height: 100%; }
   .kc-kpi-split__seg--dibayar { background: #5a9e7d; }
   .kc-kpi-split__seg--belum { background: #d9776b; }
-  .kc-kpi-split__seg--pipeline { background: #ccd6e2; }
   .kc-kpi-split__legend { display: block; margin-top: 3px; font-size: 0.62rem; color: #667080; line-height: 1.2; }
-  .kc-kpi-pipe { display: flex; align-items: center; gap: 5px; margin-top: 5px; font-size: 0.62rem; color: #7a8494; line-height: 1.2; }
-  .kc-kpi-pipe__dot { width: 8px; height: 8px; border-radius: 2px; background: #ccd6e2; flex: none; }
-  /* Retensi = bagian dari Sisa Hutang yang sengaja ditahan, bukan utang
-     jatuh tempo. Amber tua supaya terbaca sebagai keterangan, bukan angka baru. */
-  .kc-kpi-ret { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 0.62rem; color: #8a6d00; line-height: 1.2; }
-  .kc-kpi-ret i { font-size: 0.68rem; }
   .kc-page { --c1w: 300px; }
   /* Sudut kartu tabel: .table-wrapper sengaja overflow: visible (dropdown
      filter tidak boleh terpotong), jadi elemen pertama/terakhir di dalamnya
@@ -125,6 +122,10 @@
   .kc-cell-note {
     display: block; margin-top: 2px; font-size: 0.6rem; font-weight: 600;
     color: #8a6d00; line-height: 1.15; letter-spacing: 0.1px;
+    /* width:0 + min-width:100%: teks tetap selebar sel dan membungkus, tapi
+       tidak ikut melebarkan kolom (max-content-nya tidak dipakai tabel auto
+       layout). Tanpa ini "termasuk retensi 8.875.000" menambah ~27px. */
+    width: 0; min-width: 100%; white-space: normal;
   }
   /* ---- Pengelompokan kolom (2 baris header) ----
      Warna = penanda KELOMPOK, bukan status pembayaran:
@@ -136,7 +137,7 @@
     text-align: center; vertical-align: middle;
     border-bottom: 1px solid rgba(36, 72, 102, 0.14);
   }
-  /* Label grup kini seragam di tengah (regroup 4/4/4/4/2). */
+  /* Label grup seragam di tengah (regroup 5/4/5/2/2). */
   .kc-grp-id { background: #e8eef4 !important; color: #3d4b5c !important; }
   .kc-grp-dpp { background: #d9e8f7 !important; color: #1d4d78 !important; }
   .kc-grp-ppn { background: #e6e0f6 !important; color: #4a3785 !important; }
@@ -144,20 +145,20 @@
   .kc-grp-stat { background: #d7ece6 !important; color: #12594f !important; }
   /* Tint badan tabel sangat tipis: angka tetap dominan, dan tint status
      (kc-owe) sengaja menang lewat specificity lebih tinggi.
-     Grup 4/4/4/4/2: Identitas (1-4) | DPP (5-8) | PPN (9-12) |
-     Sisa & Hutang (13-16) | Status (17-18). */
-  #kcTable tbody td:nth-child(-n+4) { background: #f8fafc; }
-  #kcTable tbody td:nth-child(n+5):nth-child(-n+8) { background: #f5f9fd; }
-  #kcTable tbody td:nth-child(n+9):nth-child(-n+12) { background: #f9f7fe; }
-  #kcTable tbody td:nth-child(n+13):nth-child(-n+16) { background: #fffdf5; }
+     Grup 5/4/5/2/2: Identitas (1-5) | DPP (6-9) | PPN (10-14) |
+     Kontrak Belum Ditagih (15-16) | Status (17-18). */
+  #kcTable tbody td:nth-child(-n+5) { background: #f8fafc; }
+  #kcTable tbody td:nth-child(n+6):nth-child(-n+9) { background: #f5f9fd; }
+  #kcTable tbody td:nth-child(n+10):nth-child(-n+14) { background: #f9f7fe; }
+  #kcTable tbody td:nth-child(n+15):nth-child(-n+16) { background: #fffdf5; }
   #kcTable tbody td:nth-child(n+17) { background: #f5fbf9; }
   /* Garis pemisah antar-grup: turun sampai baris terakhir, plus di baris
-     label header. Batas = awal tiap grup (kolom 5, 9, 13, 17). */
-  #kcTable tbody td:nth-child(5), #kcTable tbody td:nth-child(9),
-  #kcTable tbody td:nth-child(13), #kcTable tbody td:nth-child(17),
-  #kcTable thead tr:last-child th:nth-child(5),
-  #kcTable thead tr:last-child th:nth-child(9),
-  #kcTable thead tr:last-child th:nth-child(13),
+     label header. Batas = awal tiap grup (kolom 6, 10, 15, 17). */
+  #kcTable tbody td:nth-child(6), #kcTable tbody td:nth-child(10),
+  #kcTable tbody td:nth-child(15), #kcTable tbody td:nth-child(17),
+  #kcTable thead tr:last-child th:nth-child(6),
+  #kcTable thead tr:last-child th:nth-child(10),
+  #kcTable thead tr:last-child th:nth-child(15),
   #kcTable thead tr:last-child th:nth-child(17) {
     border-left: 2px solid #d5dce4;
   }
@@ -189,6 +190,14 @@
 .kc-page .toolbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
   ::selection { background: #eaf0f6; }
   @media (max-width: 1024px) { .kc-kpis { grid-template-columns: repeat(2, 1fr); } }
+  /* Ponsel: tetap 2 kolom (1 kolom membuat KPI memakan >1 layar sebelum tabel),
+     ikon disembunyikan supaya angka 13 digit tidak terpotong, dan ukuran angka
+     ikut menyesuaikan lebar layar. */
+  @media (max-width: 768px) {
+    .kc-kpis .kpi-ico { display: none; }
+    .kc-kpis .ds-kpi { min-height: 0; }
+    .kc-kpis .ds-kpi__value { font-size: clamp(1rem, 4.6vw, 1.45rem); }
+  }
   @media (max-width: 768px) { }
   @media (prefers-reduced-motion: reduce) {
     .kc-card, .ds-kpi, .ds-btn, .table-wrapper { transition: none; }
@@ -235,6 +244,7 @@
 <div class="kc-wrap animate-in">
 
   <div class="kc-kpis">
+    <div class="ds-kpi-group-label">Kontrak</div>
     <div class="ds-kpi ds-kpi--compact" tabindex="0">
       <div class="kpi-ico kpi-ico--blue"><i class="bi bi-file-earmark-text"></i></div>
       <div><div class="ds-kpi__label">Total Kontrak</div><div class="ds-kpi__value">{{ summary.total_kontrak }}</div></div>
@@ -247,11 +257,13 @@
       <div class="kpi-ico kpi-ico--blue"><i class="bi bi-percent"></i></div>
       <div><div class="ds-kpi__label">PPN Kontrak</div><div class="ds-kpi__value">{{ summary.total_ppn|money }}</div><div class="ds-kpi__hint">Ditagihkan: {{ summary.total_tertagih_ppn|money }}</div></div>
     </div>
-    <div class="ds-kpi ds-kpi--compact{% if summary.belum_invoice > 0 %} ds-kpi--warn{% endif %}" tabindex="0" title="Jumlah kontrak yang belum ada invoice-nya, dan yang sudah ada invoice.">
+    <div class="ds-kpi ds-kpi--compact{% if summary.belum_invoice > 0 %} ds-kpi--warn{% endif %}" tabindex="0" title="Kontrak yang belum ada invoice-nya.">
       <div class="kpi-ico kpi-ico--rose"><i class="bi bi-exclamation-triangle"></i></div>
       <div><div class="ds-kpi__label">Belum Ada Invoice</div><div class="ds-kpi__value">{{ summary.belum_invoice }}</div>
-        <div class="ds-kpi__hint">Ada invoice: {{ summary.ada_invoice }}</div></div>
+        <div class="ds-kpi__hint">dari {{ summary.total_kontrak }} kontrak</div></div>
     </div>
+
+    <div class="ds-kpi-group-label">Pembayaran</div>
     <div class="ds-kpi ds-kpi--compact" tabindex="0">
       <div class="kpi-ico kpi-ico--green"><i class="bi bi-cash-stack"></i></div>
       <div><div class="ds-kpi__label">Terbayar DPP</div><div class="ds-kpi__value">{{ summary.total_dibayar|money }}</div>
@@ -267,36 +279,37 @@
        dibayar (utang nyata). Persentase dihitung dari "yang sudah ditagih"
        (bukan dari total belum dibayar yang mayoritas masih pipeline), jadi
        terbaca jujur: berapa bagian tagihan yang belum dilunasi. Bar = Dibayar
-       vs Belum dibayar (100% dari yang ditagih). Pipeline "Belum ditagih"
-       ditampilkan terpisah sebagai info kecil, BUKAN utang. Warna peringatan
-       hanya menyala bila ada utang nyata. --- #}
+       vs Belum dibayar (100% dari yang ditagih). Pipeline "Belum ditagih" dan
+       retensi hanya di title kartu, bukan baris baru: menjaga tinggi kartu
+       seragam dengan baris di atasnya. Warna peringatan hanya menyala bila ada
+       utang nyata. --- #}
     {% set _tagih_dpp = summary.total_tertagih %}
     {% set _pct_bayar_dpp = ((summary.total_dibayar / _tagih_dpp * 100)|round(1)) if _tagih_dpp > 0 else 0 %}
     {% set _pct_belum_dpp = ((summary.total_sisa_hutang / _tagih_dpp * 100)|round(1)) if _tagih_dpp > 0 else 0 %}
     {% set _tagih_ppn = summary.total_tertagih_ppn %}
     {% set _pct_bayar_ppn = ((summary.total_dibayar_ppn / _tagih_ppn * 100)|round(1)) if _tagih_ppn > 0 else 0 %}
     {% set _pct_belum_ppn = ((summary.total_sisa_hutang_ppn / _tagih_ppn * 100)|round(1)) if _tagih_ppn > 0 else 0 %}
-    <div class="ds-kpi ds-kpi--compact{% if summary.total_sisa_hutang|has_sisa %} ds-kpi--warn{% endif %}" tabindex="0">
+    {% set _title_dpp = 'Belum ditagih: ' ~ (summary.total_belum_ditagih|money) ~ ' (pipeline, bukan utang).' %}
+    {% if summary.total_retensi and summary.total_retensi > 0 %}{% set _title_dpp = _title_dpp ~ ' Retensi ditahan: ' ~ (summary.total_retensi|money) ~ ' — sudah termasuk di sisa hutang.' %}{% endif %}
+    <div class="ds-kpi ds-kpi--compact{% if summary.total_sisa_hutang|has_sisa %} ds-kpi--warn{% endif %}" tabindex="0" title="{{ _title_dpp }}">
       <div class="kpi-ico kpi-ico--rose"><i class="bi bi-wallet2"></i></div>
       <div><div class="ds-kpi__label">Sisa Hutang (DPP)</div><div class="ds-kpi__value">{{ summary.total_sisa_hutang|money }}</div>
         <div class="kc-kpi-split">
           <span class="kc-kpi-split__bar">
             <span class="kc-kpi-split__seg kc-kpi-split__seg--dibayar" style="width:{{ _pct_bayar_dpp }}%"></span><span class="kc-kpi-split__seg kc-kpi-split__seg--belum" style="width:{{ _pct_belum_dpp }}%"></span>
           </span>
-          <span class="kc-kpi-split__legend">{{ _pct_belum_dpp }}% dari {{ summary.total_tertagih|money }} yang sudah ditagih belum dibayar</span>
-        </div>
-        <div class="kc-kpi-pipe"><span class="kc-kpi-pipe__dot"></span>Belum ditagih: {{ summary.total_belum_ditagih|money }}</div>{% if summary.total_retensi and summary.total_retensi > 0 %}<div class="kc-kpi-ret" title="Retensi yang sudah dipotong dari invoice kontrak pada tipe ini. Angkanya SUDAH termasuk di Sisa Hutang di atas — bukan tambahan utang."><i class="bi bi-lock-fill"></i>Retensi ditahan: {{ summary.total_retensi|money }}</div>{% endif %}</div>
+          <span class="kc-kpi-split__legend">{{ _pct_belum_dpp }}% dari tagihan belum dibayar</span>
+        </div></div>
     </div>
-    <div class="ds-kpi ds-kpi--compact{% if summary.total_sisa_hutang_ppn|has_sisa %} ds-kpi--warn{% endif %}" tabindex="0">
+    <div class="ds-kpi ds-kpi--compact{% if summary.total_sisa_hutang_ppn|has_sisa %} ds-kpi--warn{% endif %}" tabindex="0" title="Belum ditagih: {{ summary.total_belum_ditagih_ppn|money }} (pipeline, bukan utang).">
       <div class="kpi-ico kpi-ico--rose"><i class="bi bi-hourglass-split"></i></div>
       <div><div class="ds-kpi__label">Sisa Hutang (PPN)</div><div class="ds-kpi__value">{{ summary.total_sisa_hutang_ppn|money }}</div>
         <div class="kc-kpi-split">
           <span class="kc-kpi-split__bar">
             <span class="kc-kpi-split__seg kc-kpi-split__seg--dibayar" style="width:{{ _pct_bayar_ppn }}%"></span><span class="kc-kpi-split__seg kc-kpi-split__seg--belum" style="width:{{ _pct_belum_ppn }}%"></span>
           </span>
-          <span class="kc-kpi-split__legend">{{ _pct_belum_ppn }}% dari {{ summary.total_tertagih_ppn|money }} yang sudah ditagih belum dibayar</span>
-        </div>
-        <div class="kc-kpi-pipe"><span class="kc-kpi-pipe__dot"></span>Belum ditagih: {{ summary.total_belum_ditagih_ppn|money }}</div></div>
+          <span class="kc-kpi-split__legend">{{ _pct_belum_ppn }}% dari tagihan belum dibayar</span>
+        </div></div>
     </div>
   </div>
 
@@ -366,10 +379,10 @@
         <table class="table dt-table" id="kcTable" data-enhance="kontrak">
           <thead>
             <tr class="kc-grp-row">
-              <th colspan="4" scope="colgroup" class="kc-grp kc-grp-id" data-gstart="0" data-gspan="4" title="Identitas kontrak: nomor urut, vendor/rekanan, item pekerjaan, dan metode bayar PPN.">Identitas</th>
-              <th colspan="4" scope="colgroup" class="kc-grp kc-grp-dpp" data-gstart="4" data-gspan="4" title="Nilai DPP kontrak, yang sudah ditagih, yang sudah dibayar (Rp), dan progres pembayarannya (%).">DPP</th>
-              <th colspan="4" scope="colgroup" class="kc-grp kc-grp-ppn" data-gstart="8" data-gspan="4" title="Nilai PPN kontrak, yang sudah ditagih, yang sudah dibayar (Rp), dan progres pembayarannya (%).">PPN</th>
-              <th colspan="4" scope="colgroup" class="kc-grp kc-grp-sisa" data-gstart="12" data-gspan="4" title="Belum Ditagih = pekerjaan yang belum ada invoice-nya (bukan utang). Sisa Hutang = sudah ditagih tapi belum dibayar (utang nyata). Dipisah per DPP &amp; PPN.">Sisa &amp; Hutang</th>
+              <th colspan="5" scope="colgroup" class="kc-grp kc-grp-id" data-gstart="0" data-gspan="5" title="Identitas kontrak: nomor urut, vendor/rekanan, item pekerjaan, metode bayar PPN, dan nilai DPP kontrak.">Identitas</th>
+              <th colspan="4" scope="colgroup" class="kc-grp kc-grp-dpp" data-gstart="5" data-gspan="4" title="DPP yang sudah ditagih, yang sudah dibayar (Rp), progres pembayaran (%), dan sisa hutang DPP (utang nyata).">DPP</th>
+              <th colspan="5" scope="colgroup" class="kc-grp kc-grp-ppn" data-gstart="9" data-gspan="5" title="Nilai PPN kontrak, yang sudah ditagih, yang sudah dibayar (Rp), progres pembayaran (%), dan sisa hutang PPN (utang nyata).">PPN</th>
+              <th colspan="2" scope="colgroup" class="kc-grp kc-grp-sisa" data-gstart="14" data-gspan="2" title="Nilai kontrak (DPP &amp; PPN) yang belum ditagih — pekerjaan yang belum ada invoice-nya, BUKAN utang.">Kontrak Belum Ditagih</th>
               <th colspan="2" scope="colgroup" class="kc-grp kc-grp-stat" data-gstart="16" data-gspan="2" title="Kecocokan invoice ke jadwal termin dan jumlah invoice aktif.">Status</th>
             </tr>
             <tr>
@@ -381,14 +394,14 @@
               <th class="text-end" title="DPP yang sudah ditagih lewat invoice.">Ditagih DPP</th>
               <th class="text-end" title="Jumlah DPP yang sudah dibayar.">Dibayar DPP (Rp)</th>
               <th class="text-end" title="Progres pembayaran DPP = Dibayar DPP ÷ Nilai DPP.">Progres DPP (%)</th>
+              <th class="text-end" title="DPP yang sudah ditagih tapi belum dibayar = Ditagih DPP − Dibayar DPP. Inilah utang nyata ke vendor yang menunggu pembayaran. Bila kontrak punya retensi, nilainya termasuk di sini — lihat keterangan kecil di sel.">Sisa Hutang (DPP)</th>
               <th class="text-end" title="Nilai PPN kontrak — dasar penagihan PPN.">Kontrak PPN</th>
               <th class="text-end" title="PPN yang sudah ditagih lewat invoice.">Ditagih PPN</th>
               <th class="text-end" title="Jumlah PPN yang sudah dibayar.">Dibayar PPN (Rp)</th>
               <th class="text-end" title="Progres pembayaran PPN = Dibayar PPN ÷ Nilai PPN.">Progres PPN (%)</th>
-              <th class="text-end" title="Nilai kontrak DPP yang belum ditagih ke vendor = Nilai DPP − Ditagih DPP. Ini pekerjaan yang belum ada invoice-nya, BUKAN utang.">Belum Ditagih (DPP)</th>
-              <th class="text-end" title="DPP yang sudah ditagih tapi belum dibayar = Ditagih DPP − Dibayar DPP. Inilah utang nyata ke vendor yang menunggu pembayaran. Bila kontrak punya retensi, nilainya termasuk di sini — lihat keterangan kecil di sel.">Sisa Hutang (DPP)</th>
-              <th class="text-end" title="PPN kontrak yang belum ditagih = Nilai PPN − Ditagih PPN. Bukan utang.">Belum Ditagih (PPN)</th>
               <th class="text-end" title="PPN yang sudah ditagih tapi belum dibayar = Ditagih PPN − Dibayar PPN. Inilah utang PPN nyata ke vendor.">Sisa Hutang (PPN)</th>
+              <th class="text-end" title="Nilai kontrak DPP yang belum ditagih ke vendor = Nilai DPP − Ditagih DPP. Ini pekerjaan yang belum ada invoice-nya, BUKAN utang.">Belum Ditagih (DPP)</th>
+              <th class="text-end" title="PPN kontrak yang belum ditagih = Nilai PPN − Ditagih PPN. Bukan utang.">Belum Ditagih (PPN)</th>
               <th class="text-center" title="Berapa termin yang sudah ditagih dari total termin. Termin yang baru tertagih sebagian ikut dihitung.">Termin Ditagih</th>
               <th class="text-center col-sticky-right" title="Jumlah invoice aktif yang terhubung ke kontrak ini.">Jml Invoice</th>
             </tr>
@@ -437,6 +450,7 @@
                            'Progres pembayaran DPP ' ~ c.no_kontrak,
                            'DPP Kontrak belum diisi.') }}
               </td>
+              <td class="cell-money kc-sisa{% if hutang_dpp > eps %} kc-owe{% endif %}{% if hutang_dpp > eps %} text-danger{% elif hutang_dpp < -eps %} text-danger{% else %} text-success{% endif %}" data-v="{{ hutang_dpp }}" style="font-weight:700">{{ (0 if hutang_dpp|abs <= eps else hutang_dpp)|money }}{% if ret_dpp > eps %}<span class="kc-cell-note" title="Dari jumlah ini, {{ ret_dpp|money }} adalah retensi yang ditahan (kolom POT. RETENSI pada invoice). Retensi bukan utang yang menunggu dibayar sekarang — dibayar setelah masa retensi.">termasuk retensi {{ ret_dpp|money }}</span>{% endif %}</td>
               <td class="cell-money" data-v="{{ c.nilai_ppn or 0 }}">{{ (c.nilai_ppn or 0)|money }}</td>
               <td class="cell-money" data-v="{{ c.tertagih_ppn or 0 }}">{{ c.tertagih_ppn|money }}</td>
               <td class="cell-money{% if (c.dibayar_ppn or 0) > eps %} text-danger{% endif %}" data-v="{{ c.dibayar_ppn or 0 }}"{% if (c.dibayar_ppn or 0) > eps %} style="font-weight:700"{% endif %}>{{ c.dibayar_ppn|money }}</td>
@@ -449,13 +463,12 @@
                            'Progres pembayaran PPN ' ~ c.no_kontrak,
                            '') }}
               </td>
+              <td class="cell-money kc-sisa{% if hutang_ppn > eps %} kc-owe{% endif %}{% if hutang_ppn > eps %} text-danger{% elif hutang_ppn < -eps %} text-danger{% else %} text-success{% endif %}" data-v="{{ hutang_ppn }}" style="font-weight:700">{{ (0 if hutang_ppn|abs <= eps else hutang_ppn)|money }}</td>
               {# Belum ditagih: netral (abu). Ini pekerjaan yang belum ditagih,
                  bukan hutang, jadi tidak diberi warna peringatan. Nilai
                  negatif (menagih melebihi kontrak) tetap ditandai merah. #}
               <td class="cell-money kc-belum{% if belum_dpp < -eps %} text-danger{% endif %}" data-v="{{ belum_dpp }}" style="font-weight:600">{{ (0 if belum_dpp|abs <= eps else belum_dpp)|money }}</td>
-              <td class="cell-money kc-sisa{% if hutang_dpp > eps %} kc-owe{% endif %}{% if hutang_dpp > eps %} text-danger{% elif hutang_dpp < -eps %} text-danger{% else %} text-success{% endif %}" data-v="{{ hutang_dpp }}" style="font-weight:700">{{ (0 if hutang_dpp|abs <= eps else hutang_dpp)|money }}{% if ret_dpp > eps %}<span class="kc-cell-note" title="Dari jumlah ini, {{ ret_dpp|money }} adalah retensi yang ditahan (kolom POT. RETENSI pada invoice). Retensi bukan utang yang menunggu dibayar sekarang — dibayar setelah masa retensi.">termasuk retensi {{ ret_dpp|money }}</span>{% endif %}</td>
               <td class="cell-money kc-belum{% if belum_ppn < -eps %} text-danger{% endif %}" data-v="{{ belum_ppn }}" style="font-weight:600">{{ (0 if belum_ppn|abs <= eps else belum_ppn)|money }}</td>
-              <td class="cell-money kc-sisa{% if hutang_ppn > eps %} kc-owe{% endif %}{% if hutang_ppn > eps %} text-danger{% elif hutang_ppn < -eps %} text-danger{% else %} text-success{% endif %}" data-v="{{ hutang_ppn }}" style="font-weight:700">{{ (0 if hutang_ppn|abs <= eps else hutang_ppn)|money }}</td>
               {% set tc = c.termin_cocok %}
               <td class="text-center kc-termin">
                 {% if not tc or not tc.ada_jadwal %}
@@ -490,14 +503,14 @@
               <td class="cell-money">{{ summary.total_tertagih|money }}</td>
               <td class="cell-money">{{ summary.total_dibayar|money }}</td>
               <td></td>
+              <td class="cell-money">{{ summary.total_sisa_hutang|money }}</td>
               <td class="cell-money">{{ summary.total_ppn|money }}</td>
               <td class="cell-money">{{ summary.total_tertagih_ppn|money }}</td>
               <td class="cell-money">{{ summary.total_dibayar_ppn|money }}</td>
               <td></td>
-              <td class="cell-money">{{ summary.total_belum_ditagih|money }}</td>
-              <td class="cell-money">{{ summary.total_sisa_hutang|money }}</td>
-              <td class="cell-money">{{ summary.total_belum_ditagih_ppn|money }}</td>
               <td class="cell-money">{{ summary.total_sisa_hutang_ppn|money }}</td>
+              <td class="cell-money">{{ summary.total_belum_ditagih|money }}</td>
+              <td class="cell-money">{{ summary.total_belum_ditagih_ppn|money }}</td>
               <td></td>
               <td></td>
             </tr>
@@ -522,7 +535,7 @@
 // Sama seperti Daftar Invoice: jumlahkan SEMUA baris yang lolos filter (lintas
 // halaman), bukan hanya halaman aktif. Kolom uang dipetakan per indeks sel
 // karena kolom progres (%) dan termin tidak dijumlahkan.
-var KC_MONEY_COLS = [4, 5, 6, 8, 9, 10, 12, 13, 14, 15];
+var KC_MONEY_COLS = [4, 5, 6, 8, 9, 10, 11, 13, 14, 15];
 function updateFootTotals() {
   var table = document.getElementById('kcTable');
   if (!table || !table.tFoot) return;

@@ -147,14 +147,15 @@ try:
             'KPI daftar kontrak masih menghitung invoice ter-exclude'
         assert _detail_after['status_invoice'] in ('Ada Invoice', 'Semua Invoice Ter-exclude')
 
-        # Subtitle KPI detail memakai pola yang sama dengan daftar kontrak:
-        # "Belum ditagih: ... · <komponen kedua>", tanpa frasa lama.
+        # Angka pipeline ("Belum ditagih") ada di title kartu Sisa Hutang,
+        # pola yang sama di daftar kontrak & detail; rinciannya tidak lagi
+        # dicetak sebagai baris hint supaya tinggi kartu seragam.
         _list_src = _read('templates', 'contracts.html')
-        assert 'Belum ditagih: ' in _list_src and 'Sisa hutang: ' in _list_src, \
-            'contracts.html: pola hint KPI berubah'
+        assert 'Belum ditagih: ' in _list_src, \
+            'contracts.html: keterangan "Belum ditagih" hilang dari KPI'
         _detail_src = _read('templates', 'contract_detail.html')
         assert 'Belum ditagih: ' in _detail_src and 'Sisa tagihan: ' in _detail_src, \
-            'contract_detail.html: hint KPI belum seragam dengan daftar kontrak'
+            'contract_detail.html: keterangan pipeline di KPI hilang'
         assert 'Sudah ditagih, belum dibayar &middot; Belum ditagih' not in _detail_src, \
             'contract_detail.html: hint lama masih ada'
         assert 'Semua Invoice Ter-exclude' in _detail_src, 'badge status exclude hilang'

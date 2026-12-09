@@ -26,7 +26,12 @@
   .kd-title-stack { display: flex; flex-direction: column; min-width: 0; }
   .kd-title-main { display: block; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .kd-title-sub { display: block; font-size: 0.68rem; font-weight: 500; line-height: 1.05; color: #667080; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .kd-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  /* Dua baris bertema (Kontrak / Pembayaran), 4 kartu per baris — pola sama
+     dengan halaman daftar kontrak supaya angka di sini bisa dibandingkan 1:1
+     dengan baris kontrak di daftar. */
+  .kd-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .kd-kpis .ds-kpi-group-label { grid-column: 1 / -1; margin: 2px 2px -2px; }
+  .kd-kpis .ds-kpi { min-height: 104px; }
   .kd-card { background: #fff; border: 1px solid #e3e5e8; border-radius: 16px; box-shadow: 0 1px 3px rgba(51, 51, 51,.05); overflow: hidden; }
   .kd-card__body { padding: 16px 18px 18px; }
   .kd-card__head { display: flex; align-items: center; gap: 10px; padding: 13px 18px; border-bottom: 1px solid #eef0f2; background: linear-gradient(180deg,#fbfcfd,#f7f8f9); }
@@ -59,7 +64,6 @@
   /* Section header: label kecil + garis halus mengisi ruang di kanan. */
   .kd-def__sec { grid-column: span 12; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; color: #16324f; margin: 18px 0 2px; padding: 0; display: flex; align-items: center; gap: 10px; }
   .kd-def__sec::after { content: ''; flex: 1; height: 1px; background: #e3e5e8; }
-  .kd-def__sec:first-child { margin-top: 0; }
   .kd-input, .kd-select { width: 100%; padding: 8px 12px; border-radius: 10px; border: 1px solid #e3e5e8; font-size: 0.85rem; background: #fff; color: #333333; font-family: inherit; outline: none; }
   .kd-input:focus, .kd-select:focus { border-color: #16324f; box-shadow: 0 0 0 3px rgba(0, 86, 145,.12); }
   .kd-money { font-variant-numeric: tabular-nums; text-align: right; }
@@ -68,9 +72,9 @@
   .kd-danger-quiet { color: #912018; }
   .kd-danger-quiet:hover { background: #fef0ee; border-color: #f8cfc9; color: #912018; }
   .kd-table { width: 100%; font-size: 0.78rem; border-collapse: separate; border-spacing: 0; min-width: 820px; }
-  .kd-table thead th { background: #f7f8f9; color: #4d5766; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; padding: 10px 14px; border-bottom: 2px solid #e3e5e8; white-space: nowrap; text-align: left; }
+  .kd-table thead th { background: #f7f8f9; color: #4d5766; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; padding: 10px 10px; border-bottom: 2px solid #e3e5e8; white-space: nowrap; text-align: left; }
   .kd-table thead th.num { text-align: right; }
-  .kd-table tbody td { padding: 9px 14px; border-bottom: 1px solid #eef0f2; vertical-align: middle; color: #333333; }
+  .kd-table tbody td { padding: 9px 10px; border-bottom: 1px solid #eef0f2; vertical-align: middle; color: #333333; }
   .kd-table tbody tr:last-child td { border-bottom: none; }
   .kd-table tbody tr:hover td { background: #f7f8f9; }
   /* Baris invoice bisa diklik → buka modal detail read-only (sama seperti
@@ -79,8 +83,21 @@
   .kd-inv-table tbody tr.kd-inv-row:focus-visible { outline: 2px solid var(--dt-accent); outline-offset: -2px; }
   .kd-table .cell-money { font-family: "JetBrains Mono", "SF Mono", monospace; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 0.78rem; white-space: nowrap; }
   .kd-table .cell-dim { font-family: "JetBrains Mono", monospace; font-size: 0.78rem; color: #4d5766; font-variant-numeric: tabular-nums; }
-  .kd-table .cell-desc { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+  .kd-table .cell-desc { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+  /* Deskripsi panjang dipotong 2 baris, bukan 1 — tinggi baris tidak berubah
+     karena sel No. Invoice sudah 2 baris (nomor + Berkas Lengkap). */
+  .kd-inv-table td:nth-child(3) .cell-desc {
+    display: -webkit-box; white-space: normal; -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical; max-width: 210px;
+  }
+  /* Baris kedua dalam satu sel: tanggal berkas / tanggal bayar di bawah
+     nominalnya, supaya tidak perlu kolom tanggal terpisah. */
+  .kd-cell-sub { display: block; font-size: 0.64rem; font-weight: 500; color: #667080; line-height: 1.3; margin-top: 1px; letter-spacing: 0; text-transform: none; white-space: nowrap; }
   .kd-table .cell-invno { max-width: 140px; }
+  /* Tabel invoice: sel tanggal di baris kedua membuat kolom lebih lebar,
+     jadi padding horizontal dirapatkan khusus tabel ini. */
+  .kd-inv-table th, .kd-inv-table td { padding-left: 5px; padding-right: 5px; }
+  .kd-inv-table .cell-money { font-size: 0.75rem; }
   .kd-excl-flag { display: inline-flex; align-items: center; justify-content: center; margin-left: 6px; width: 18px; height: 18px; border-radius: 50%; background: #8a6d00; color: #fff; font-size: 0.62rem; vertical-align: middle; }
   .kd-table [data-full].cx-on { cursor: pointer; }
   .kd-table [data-full].cx-on:hover { text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; }
@@ -106,8 +123,15 @@
 .kd-match--periksa { background: #fef0ee; color: #912018; }
 .kd-match--none { background: #fdf6d8; color: #8a6d00; }
 .kd-match i { margin-top: 1px; }
-  @media (max-width: 768px) {
+  @media (max-width: 1024px) {
     .kd-kpis { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 768px) {
+    /* 2 kolom (bukan 1): 1 kolom membuat blok KPI lebih tinggi daripada
+       konten yang mau dibaca. Ikon disembunyikan agar angka 13 digit utuh. */
+    .kd-kpis .kpi-ico { display: none; }
+    .kd-kpis .ds-kpi { min-height: 0; }
+    .kd-kpis .ds-kpi__value { font-size: clamp(1rem, 4.6vw, 1.45rem); }
     .kd-grid .kd-s4, .kd-grid .kd-s6, .kd-grid .kd-s8 { grid-column: span 12; }
     .kd-def .kd-s4, .kd-def .kd-s6, .kd-def .kd-s8 { grid-column: span 12; }
     .kd-actions .ds-btn { flex: 1 1 100%; justify-content: center; }
@@ -141,34 +165,57 @@
   {# Total = belum ditagih + sisa hutang (identitas yg sama dgn kolom daftar). #}
   {% set sisa_tagihan_dpp = nilai_dpp_k - (contract.dibayar or 0) %}
   {% set sisa_tagihan_ppn = nilai_ppn_k - (contract.dibayar_ppn or 0) %}
+  {# Persentase konteks tiap kartu. Dibagi per "yang sudah ditagih" (bukan
+     nilai kontrak) supaya Terbayar + Sisa Hutang = 100% dan tidak menyesatkan. #}
+  {% set pct_belum_dpp = (belum_ditagih_dpp / nilai_dpp_k * 100)|round(1) if nilai_dpp_k > 0 else 0 %}
+  {% set pct_belum_ppn = (belum_ditagih_ppn / nilai_ppn_k * 100)|round(1) if nilai_ppn_k > 0 else 0 %}
+  {% set pct_bayar_dpp = (contract.dibayar / contract.tertagih * 100)|round(1) if (contract.tertagih or 0) > 0 else 0 %}
+  {% set pct_sisa_dpp = (belum_dibayar_dpp / contract.tertagih * 100)|round(1) if (contract.tertagih or 0) > 0 else 0 %}
+  {% set pct_bayar_ppn = (contract.dibayar_ppn / contract.tertagih_ppn * 100)|round(1) if (contract.tertagih_ppn or 0) > 0 else 0 %}
+  {% set pct_sisa_ppn = (belum_dibayar_ppn / contract.tertagih_ppn * 100)|round(1) if (contract.tertagih_ppn or 0) > 0 else 0 %}
   <div class="kd-kpis">
+    <div class="ds-kpi-group-label">Kontrak</div>
     <div class="ds-kpi ds-kpi--compact" tabindex="0">
       <div class="kpi-ico kpi-ico--amber"><i class="bi bi-cash-coin"></i></div>
-      <div><div class="ds-kpi__label" title="Nilai Dasar Pengenaan Pajak yang dipakai sistem untuk tagihan dan progres.">Nilai DPP</div><div class="ds-kpi__value">{{ (contract.nilai_dpp or 0)|money }}</div><div class="ds-kpi__hint">Ditagihkan: {{ contract.tertagih|money }}</div></div>
+      <div><div class="ds-kpi__label" title="Nilai Dasar Pengenaan Pajak yang dipakai sistem untuk tagihan dan progres.">Nilai DPP</div><div class="ds-kpi__value">{{ (contract.nilai_dpp or 0)|money }}</div><div class="ds-kpi__hint">sebelum PPN</div></div>
     </div>
     <div class="ds-kpi ds-kpi--compact" tabindex="0">
       <div class="kpi-ico kpi-ico--blue"><i class="bi bi-percent"></i></div>
-      <div><div class="ds-kpi__label">PPN Kontrak</div><div class="ds-kpi__value">{{ (contract.nilai_ppn or 0)|money }}</div><div class="ds-kpi__hint">Ditagihkan: {{ contract.tertagih_ppn|money }}</div></div>
+      <div><div class="ds-kpi__label">PPN Kontrak</div><div class="ds-kpi__value">{{ (contract.nilai_ppn or 0)|money }}</div>
+        <div class="ds-kpi__hint">{% if contract.ppn_rate %}{{ '%g'|format(contract.ppn_rate) }}% dari DPP{% else %}tanpa PPN{% endif %}</div></div>
     </div>
+    {# Belum ditagih = pipeline, BUKAN utang: dipisah dari Sisa Hutang. #}
+    <div class="ds-kpi ds-kpi--compact" tabindex="0" title="Nilai DPP yang belum ditagih (pipeline, bukan utang). Sisa tagihan DPP: {{ sisa_tagihan_dpp|money }}.">
+      <div class="kpi-ico kpi-ico--slate"><i class="bi bi-hourglass"></i></div>
+      <div><div class="ds-kpi__label">Belum Ditagih (DPP)</div><div class="ds-kpi__value">{{ (0 if belum_ditagih_dpp|abs <= eps else belum_ditagih_dpp)|money }}</div>
+        <div class="ds-kpi__hint">{{ pct_belum_dpp }}% dari DPP</div></div>
+    </div>
+    <div class="ds-kpi ds-kpi--compact" tabindex="0" title="PPN yang belum ditagih (pipeline, bukan utang). Sisa tagihan PPN: {{ sisa_tagihan_ppn|money }}.">
+      <div class="kpi-ico kpi-ico--slate"><i class="bi bi-hourglass"></i></div>
+      <div><div class="ds-kpi__label">Belum Ditagih (PPN)</div><div class="ds-kpi__value">{{ (0 if belum_ditagih_ppn|abs <= eps else belum_ditagih_ppn)|money }}</div>
+        <div class="ds-kpi__hint">{{ pct_belum_ppn }}% dari PPN</div></div>
+    </div>
+
+    <div class="ds-kpi-group-label">Pembayaran</div>
     <div class="ds-kpi ds-kpi--compact" tabindex="0">
       <div class="kpi-ico kpi-ico--green"><i class="bi bi-cash-stack"></i></div>
       <div><div class="ds-kpi__label">Terbayar DPP</div><div class="ds-kpi__value">{{ (contract.dibayar or 0)|money }}</div>
-        <div class="ds-kpi__hint">{% if contract.tertagih > 0 %}{{ (contract.dibayar / contract.tertagih * 100)|round(1) }}{% else %}0{% endif %}% dari yang ditagihkan</div></div>
+        <div class="ds-kpi__hint">{{ pct_bayar_dpp }}% dari tagihan</div></div>
     </div>
     <div class="ds-kpi ds-kpi--compact" tabindex="0">
       <div class="kpi-ico kpi-ico--green"><i class="bi bi-percent"></i></div>
       <div><div class="ds-kpi__label">Terbayar PPN</div><div class="ds-kpi__value">{{ (contract.dibayar_ppn or 0)|money }}</div>
-        <div class="ds-kpi__hint">{% if contract.tertagih_ppn > 0 %}{{ (contract.dibayar_ppn / contract.tertagih_ppn * 100)|round(1) }}{% else %}0{% endif %}% dari yang ditagihkan</div></div>
+        <div class="ds-kpi__hint">{{ pct_bayar_ppn }}% dari tagihan</div></div>
     </div>
-    <div class="ds-kpi ds-kpi--compact{% if belum_dibayar_dpp|has_sisa %} ds-kpi--warn{% endif %}" tabindex="0" title="Sisa Hutang (DPP) = Tagihan DPP − Terbayar DPP. Hanya DPP yang SUDAH DITAGIH tapi belum dibayar — inilah utang nyata ke vendor. Retensi (bila ada) sudah termasuk di angka ini.">
+    <div class="ds-kpi ds-kpi--compact{% if belum_dibayar_dpp|has_sisa %} ds-kpi--warn{% endif %}" tabindex="0" title="Sisa Hutang (DPP) = Tagihan DPP − Terbayar DPP. Hanya DPP yang SUDAH DITAGIH tapi belum dibayar — inilah utang nyata ke vendor. Belum ditagih: {{ belum_ditagih_dpp|money }} · Sisa tagihan: {{ sisa_tagihan_dpp|money }}{% if contract.retensi and contract.retensi > 0 %} · Retensi ditahan: {{ contract.retensi|money }} — sudah termasuk di sisa hutang.{% endif %}">
       <div class="kpi-ico kpi-ico--rose"><i class="bi bi-wallet2"></i></div>
       <div><div class="ds-kpi__label">Sisa Hutang (DPP)</div><div class="ds-kpi__value">{{ (0 if belum_dibayar_dpp|abs <= eps else belum_dibayar_dpp)|money }}</div>
-        <div class="ds-kpi__hint">Belum ditagih: {{ belum_ditagih_dpp|money }} &middot; Sisa tagihan: {{ sisa_tagihan_dpp|money }}{% if contract.retensi and contract.retensi > 0 %} &middot; Retensi ditahan: {{ contract.retensi|money }}{% endif %}</div></div>
+        <div class="ds-kpi__hint">{{ pct_sisa_dpp }}% dari tagihan</div></div>
     </div>
-    <div class="ds-kpi ds-kpi--compact{% if belum_dibayar_ppn|has_sisa %} ds-kpi--warn{% endif %}" tabindex="0" title="Sisa Hutang (PPN) = Tagihan PPN − Terbayar PPN. Hanya PPN yang SUDAH DITAGIH tapi belum dibayar — inilah utang PPN nyata ke vendor.">
+    <div class="ds-kpi ds-kpi--compact{% if belum_dibayar_ppn|has_sisa %} ds-kpi--warn{% endif %}" tabindex="0" title="Sisa Hutang (PPN) = Tagihan PPN − Terbayar PPN. Hanya PPN yang SUDAH DITAGIH tapi belum dibayar — inilah utang PPN nyata ke vendor. Belum ditagih: {{ belum_ditagih_ppn|money }} · Sisa tagihan: {{ sisa_tagihan_ppn|money }}">
       <div class="kpi-ico kpi-ico--rose"><i class="bi bi-hourglass-split"></i></div>
       <div><div class="ds-kpi__label">Sisa Hutang (PPN)</div><div class="ds-kpi__value">{{ (0 if belum_dibayar_ppn|abs <= eps else belum_dibayar_ppn)|money }}</div>
-        <div class="ds-kpi__hint">Belum ditagih: {{ belum_ditagih_ppn|money }} &middot; Sisa tagihan: {{ sisa_tagihan_ppn|money }}</div></div>
+        <div class="ds-kpi__hint">{{ pct_sisa_ppn }}% dari tagihan</div></div>
     </div>
   </div>
   {% endif %}
@@ -186,7 +233,6 @@
     <div class="kd-card__body">
       {% set project_label = (project_labels|default({})).get(contract.project_id|string) or 'Tanpa proyek' %}
       <dl class="kd-def" id="kdRead">
-        <div class="kd-def__sec">Identitas Kontrak</div>
         <div class="kd-s12"><dt>No. Kontrak</dt><dd title="{{ contract.no_kontrak }}">{{ contract.no_kontrak }}</dd></div>
         <div class="kd-s12"><dt>Vendor / Rekanan</dt><dd title="{{ contract.vendor }}">{% if contract.vendor %}{{ contract.vendor }}{% else %}<span class="ds-badge ds-badge-amber"><i class="bi bi-exclamation-triangle"></i> Vendor belum diisi — klik Ubah untuk melengkapi</span>{% endif %}</dd></div>
         <div class="kd-s4"><dt>Proyek</dt><dd title="{{ project_label }}">{{ project_label }}</dd></div>
@@ -463,12 +509,16 @@
               {% if ada_retensi %}
               <td class="cell-money" title="Total retensi yang sudah dipotong dari invoice kontrak ini (sama dengan KPI &amp; baris Status Penagihan). Bila semua termin ditagih penuh, totalnya {{ (total_termin_nilai * ret_rate)|money }}.">{{ total_retensi_termin|money }}</td>
               {% endif %}
-              <td class="text-center" title="Total DPP yang sudah ditagih pada kontrak ini">{{ contract.tertagih|money }}</td>
-              <td class="text-center" title="Total PPN yang sudah ditagih pada kontrak ini">{{ contract.tertagih_ppn|money }}</td>
+              <td></td>
+              <td></td>
             </tr>
           </tbody>
         </table>
       </div>
+      {# Angka "sudah ditagih" dulu menumpang di kolom Status DPP/PPN tanpa
+         label. Dipindah ke sini: membandingkan tagihan yang masuk dengan pagu
+         jadwal termin, dan tidak lagi terlihat seperti status. #}
+      <p class="kd-hint" style="margin-top:8px">Tagihan yang sudah masuk: DPP <strong>{{ contract.tertagih|money }}</strong> dari {{ total_termin_nilai|money }} &middot; PPN <strong>{{ contract.tertagih_ppn|money }}</strong> dari {{ total_ppn|money }}.</p>
       {% else %}
       <div class="ds-empty" style="padding:14px">
         <i class="bi bi-list-check" style="color:#a3a8af"></i>
@@ -492,22 +542,17 @@
       </p>
       {% if invoices %}
       <div class="kd-scroll">
-        <table class="kd-table kd-inv-table" style="min-width:1240px">
+        <table class="kd-table kd-inv-table" style="min-width:980px">
           <thead>
             <tr>
               <th>No. Invoice</th>
-              <th>Tgl Berkas Lengkap</th>
-              <th>Tgl Jatuh Tempo</th>
+              <th>Jatuh Tempo</th>
               <th>Deskripsi</th>
               <th class="num">Nilai DPP</th>
-              <th class="num">Pot. PPH</th>
-              <th class="num" title="Potongan retensi pada invoice ini (kolom POT. RETENSI). Retensi ikut mengurangi pembayaran, jadi nilainya sudah termasuk di Sisa DPP — bukan utang tambahan.">Retensi</th>
               <th class="num">Bayar DPP</th>
-              <th title="Tanggal pembayaran DPP (kolom TGL BAYAR DPP)">Tgl Bayar DPP</th>
               <th class="num" title="Sisa tagihan invoice ini (Nilai DPP - Bayar DPP)">Sisa DPP</th>
               <th class="num">Nilai PPN</th>
               <th class="num">Bayar PPN</th>
-              <th title="Tanggal pembayaran PPN (kolom TGL BAYAR PPN)">Tgl Bayar PPN</th>
               <th class="num" title="Sisa tagihan PPN invoice ini (Nilai PPN − Bayar PPN)">Sisa PPN</th>
             </tr>
           </thead>
@@ -516,19 +561,17 @@
             {% set sisa_inv = (inv.harga or 0) - (inv.bayar or 0) %}
             {% set sisa_ppn_inv = (inv.nilai_ppn or 0) - (inv.bayar_ppn or 0) %}
             <tr class="kd-inv-row" data-row-idx="{{ inv._row }}" tabindex="0" title="Klik untuk lihat detail invoice">
-              <td class="cell-dim"><div class="cell-desc cell-invno" data-full="{{ inv.no_invoice or '' }}">{{ inv.no_invoice or '-' }}</div>{% if inv.excluded %}<span class="kd-excl-flag" title="Kategori/rekanan di-exclude dari perhitungan (Exclude Invoice)"><i class="bi bi-eye-slash"></i></span>{% endif %}</td>
-              <td>{{ inv.tgl_terima|tgl2 }}</td>
+              {# Tanggal berkas & tanggal bayar jadi baris kedua di selnya:
+                 menghemat 3 kolom tanpa menghilangkan datanya. Pot. PPh ikut
+                 pindah ke modal detail baris (viewRow). #}
+              <td class="cell-dim"><div class="cell-desc cell-invno" data-full="{{ inv.no_invoice or '' }}">{{ inv.no_invoice or '-' }}</div><span class="kd-cell-sub" title="Tanggal berkas lengkap">Berkas Lengkap: {{ inv.tgl_terima|tgl2 }}</span>{% if inv.excluded %}<span class="kd-excl-flag" title="Kategori/rekanan di-exclude dari perhitungan (Exclude Invoice)"><i class="bi bi-eye-slash"></i></span>{% endif %}</td>
               <td>{{ inv.jth_tempo|tgl2 }}</td>
               <td><div class="cell-desc" data-full="{{ inv.deskripsi or '' }}">{{ inv.deskripsi or '-' }}</div></td>
-              <td class="cell-money">{% if inv.dup %}<span style="color:#a3a8af">0</span>{% else %}{{ inv.harga|money }}{% endif %}</td>
-              <td class="cell-money">{% if inv.pot_pph %}{{ inv.pot_pph|money }}{% else %}-{% endif %}</td>
-              <td class="cell-money">{% if inv.pot_retensi %}{{ inv.pot_retensi|money }}{% else %}-{% endif %}</td>
-              <td class="cell-money">{{ inv.bayar|money }}</td>
-              <td style="white-space:nowrap">{{ inv.tgl_bayar_dpp|tgl2 }}</td>
+              <td class="cell-money">{% if inv.dup %}<span style="color:#a3a8af">0</span>{% else %}{{ inv.harga|money }}{% endif %}{% if inv.pot_retensi %}<span class="kd-cell-sub" title="Retensi yang dipotong dari invoice ini (kolom POT. RETENSI). Sudah termasuk di Sisa DPP — bukan utang tambahan.">Retensi {{ inv.pot_retensi|money }}</span>{% endif %}</td>
+              <td class="cell-money">{{ inv.bayar|money }}{% if inv.tgl_bayar_dpp %}<span class="kd-cell-sub">{{ inv.tgl_bayar_dpp|tgl2 }}</span>{% endif %}</td>
               <td class="cell-money" style="{% if sisa_inv|has_sisa %}color:#912018{% else %}color:#115e59{% endif %}">{{ sisa_inv|money }}</td>
               <td class="cell-money">{% if inv.nilai_ppn %}{{ inv.nilai_ppn|money }}{% else %}-{% endif %}</td>
-              <td class="cell-money">{% if inv.bayar_ppn %}{{ inv.bayar_ppn|money }}{% else %}-{% endif %}</td>
-              <td style="white-space:nowrap">{{ inv.tgl_bayar_ppn|tgl2 }}</td>
+              <td class="cell-money">{% if inv.bayar_ppn %}{{ inv.bayar_ppn|money }}{% else %}-{% endif %}{% if inv.tgl_bayar_ppn %}<span class="kd-cell-sub">{{ inv.tgl_bayar_ppn|tgl2 }}</span>{% endif %}</td>
               <td class="cell-money" style="{% if sisa_ppn_inv|has_sisa %}color:#912018{% else %}color:#115e59{% endif %}">{{ sisa_ppn_inv|money }}</td>
             </tr>
             {% endfor %}
