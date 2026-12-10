@@ -346,12 +346,6 @@
               <option value="Ada">Ada Invoice</option>
               <option value="Belum">Belum Ada Invoice</option>
             </select>
-            {% set metodes = contracts|map(attribute='metode_pembayaran', default='')|list|unique(case_sensitive=true)|sort %}
-            <select class="filter-select" id="filterMetode" aria-label="Filter metode bayar">
-              <option value="">Semua Metode Bayar</option>
-              {% for m in metodes %}{% if m %}<option value="{{ m }}">{{ m }}</option>{% endif %}{% endfor %}
-              {% if '' in metodes %}<option value="-">Belum Diisi</option>{% endif %}
-            </select>
             <div class="search-box ds-search ft-search">
               <i class="bi bi-search"></i>
               <input type="text" id="kcSearch" placeholder="Cari no. kontrak / vendor..." autocomplete="off" aria-label="Cari kontrak" />
@@ -380,7 +374,7 @@
         <table class="table dt-table" id="kcTable" data-enhance="kontrak">
           <thead>
             <tr class="kc-grp-row">
-              <th colspan="5" scope="colgroup" class="kc-grp kc-grp-id" data-gstart="0" data-gspan="5" title="Identitas kontrak: nomor urut, vendor/rekanan, item pekerjaan, metode bayar PPN, dan nilai DPP kontrak.">Identitas</th>
+              <th colspan="5" scope="colgroup" class="kc-grp kc-grp-id" data-gstart="0" data-gspan="5" title="Identitas kontrak: nomor urut, vendor/rekanan, item pekerjaan, tipe kontrak, dan nilai DPP kontrak.">Identitas</th>
               <th colspan="4" scope="colgroup" class="kc-grp kc-grp-dpp" data-gstart="5" data-gspan="4" title="DPP yang sudah ditagih, yang sudah dibayar (Rp), progres pembayaran (%), dan sisa hutang DPP (utang nyata).">DPP</th>
               <th colspan="5" scope="colgroup" class="kc-grp kc-grp-ppn" data-gstart="9" data-gspan="5" title="Nilai PPN kontrak, yang sudah ditagih, yang sudah dibayar (Rp), progres pembayaran (%), dan sisa hutang PPN (utang nyata).">PPN</th>
               <th colspan="2" scope="colgroup" class="kc-grp kc-grp-sisa" data-gstart="14" data-gspan="2" title="Nilai kontrak (DPP &amp; PPN) yang belum ditagih — pekerjaan yang belum ada invoice-nya, BUKAN utang.">Kontrak Belum Ditagih</th>
@@ -390,8 +384,8 @@
               <th class="col-sticky-left text-center" style="width: 48px">No.</th>
               <th class="col-sticky-left-2">Vendor / Rekanan</th>
               <th>Item Pekerjaan</th>
-              <th class="text-center" title="PPN Include: PPN sudah termasuk dalam nilai kontrak. PPN Reimburse: PPN ditagih terpisah.">Metode Bayar</th>
-              <th class="text-end" title="Nilai DPP kontrak — dasar penagihan DPP.">Kontrak DPP</th>
+              <th class="text-center" title="Tipe kontrak dari data import: Material atau Jasa. Dipakai sebagai dasar filter di rail kiri.">Tipe Kontrak</th>
+              <th class="text-end" title="Nilai DPP kontrak — dasar penagihan DPP. Bila kontrak punya retensi, keterangan kecil di sel menunjukkan nominal retensi rencana (tarif kontrak x nilai DPP).">Kontrak DPP</th>
               <th class="text-end" title="DPP yang sudah ditagih lewat invoice.">Ditagih DPP</th>
               <th class="text-end" title="Jumlah DPP yang sudah dibayar.">Dibayar DPP (Rp)</th>
               <th class="text-end" title="Progres pembayaran DPP = Dibayar DPP ÷ Nilai DPP.">Progres DPP (%)</th>
@@ -412,8 +406,7 @@
             <tr data-search="{{ (c.no_kontrak ~ ' ' ~ c.vendor ~ ' ' ~ (c.item_pekerjaan or '') ~ ' ' ~ (project_labels.get(c.project_id|string) or ''))|lower }}"
                 data-no-kontrak="{{ c.no_kontrak }}"
                 data-vendor="{{ c.vendor }}"
-                data-status="{{ 'Ada' if c.status_invoice == 'Ada Invoice' else 'Belum' }}"
-                data-metode="{{ c.metode_pembayaran or '-' }}">
+                data-status="{{ 'Ada' if c.status_invoice == 'Ada Invoice' else 'Belum' }}">
               {% set is_ada = c.status_invoice == 'Ada Invoice' %}
               {# Toleransi pembulatan Rp 1: sisa dari selisih floating point yang
                  sangat kecil (mis. -0.0000001) dianggap 0, bukan over-bayar.
@@ -431,6 +424,10 @@
               {# Retensi = uang yang ditahan dari tagihan; sudah termasuk di
                  sisa_hutang (bukan utang tambahan), jadi hanya jadi keterangan. #}
               {% set ret_dpp = c.retensi|float %}
+              {# Retensi kontrak = rencana dari tarif kontrak (kolom 'Retensi'
+                 di import Excel / form), bukan yang sudah dipotong. #}
+              {% set ret_pct = (c.get('retensi_persen') or 0)|float %}
+              {% set ret_plan = (c.nilai_dpp or 0) * ret_pct / 100 %}
               <td class="col-sticky-left" data-type="num" data-v="{{ loop.index }}">
                 <span class="row-num">{{ loop.index }}</span>
               </td>
@@ -441,8 +438,8 @@
                 </div>
               </td>
               <td class="kc-item" data-full="{{ c.item_pekerjaan or '' }}" title="{{ c.item_pekerjaan or '' }}">{{ c.item_pekerjaan or '—' }}</td>
-              <td class="text-center kc-metode">{{ c.metode_pembayaran or '—' }}</td>
-              <td class="cell-money" data-v="{{ c.nilai_dpp or 0 }}">{{ (c.nilai_dpp or 0)|money }}</td>
+              <td class="text-center">{{ c.tipe_kontrak or '—' }}</td>
+              <td class="cell-money" data-v="{{ c.nilai_dpp or 0 }}">{{ (c.nilai_dpp or 0)|money }}{% if ret_pct > 0 %}<span class="kc-cell-note" title="Retensi kontrak {{ '%g'|format(ret_pct) }}% x nilai DPP = {{ ret_plan|money }}. Ini angka RENCANA dari kontrak; yang benar-benar dipotong mengikuti POT. RETENSI pada invoice.">Retensi {{ ret_plan|money }}</span>{% endif %}</td>
               <td class="cell-money" data-v="{{ c.tertagih or 0 }}">{{ c.tertagih|money }}</td>
               <td class="cell-money{% if (c.dibayar or 0) > eps %} text-danger{% endif %}" data-v="{{ c.dibayar or 0 }}"{% if (c.dibayar or 0) > eps %} style="font-weight:700"{% endif %}>{{ c.dibayar|money }}</td>
               <td class="kc-prog">
@@ -568,14 +565,12 @@ function filterRows() {
   var q = (inp.value || '').toLowerCase();
   var vendor = document.getElementById('filterVendor')?.value || '';
   var status = document.getElementById('filterStatus')?.value || '';
-  var metode = document.getElementById('filterMetode')?.value || '';
   var rows = document.querySelectorAll('#kcBody tr');
   var shown = 0;
   rows.forEach(function (tr) {
     var hit = (!q || (tr.getAttribute('data-search') || '').indexOf(q) !== -1)
            && (!vendor || tr.getAttribute('data-vendor') === vendor)
-           && (!status || tr.getAttribute('data-status') === status)
-           && (!metode || tr.getAttribute('data-metode') === metode);
+           && (!status || tr.getAttribute('data-status') === status);
     // Publish filter result; TableEnhance paginates only passing rows.
     tr.dataset.filterPass = hit ? '1' : '0';
     if (hit) shown++;
@@ -593,7 +588,7 @@ function filterRows() {
   }
 
   var el = document.getElementById('kcCount');
-  var anyFilter = q || vendor || status || metode;
+  var anyFilter = q || vendor || status;
   if (el) el.textContent = anyFilter ? shown + ' dari ' + rows.length + ' kontrak' : '';
   var clr = document.getElementById('kcSearchClear');
   if (clr) clr.hidden = !q;
@@ -602,7 +597,6 @@ function filterRows() {
 document.getElementById('kcSearch')?.addEventListener('input', filterRows);
 document.getElementById('filterVendor')?.addEventListener('change', filterRows);
 document.getElementById('filterStatus')?.addEventListener('change', filterRows);
-document.getElementById('filterMetode')?.addEventListener('change', filterRows);
 // Tombol X dibersihkan oleh handler generik di partials/_search_box.html
 // (klik → kosongkan input → dispatch 'input' → filterRows() ikut jalan).
 // Filter Tipe Kontrak + vendor prioritas = filter SERVER (KPI & subtotal ikut),

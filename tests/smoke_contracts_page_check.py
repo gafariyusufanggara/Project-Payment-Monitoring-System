@@ -176,7 +176,7 @@ _leaf_row = _trows[-1]
 _hdr = [re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', th)).strip() for th in
         re.findall(r'<th[^>]*>(.*?)</th>', _leaf_row, re.S)]
 _hdr = [_h for _h in _hdr if _h][:18]
-_expected = ['No.', 'Vendor / Rekanan', 'Item Pekerjaan', 'Metode Bayar',
+_expected = ['No.', 'Vendor / Rekanan', 'Item Pekerjaan', 'Tipe Kontrak',
              'Kontrak DPP', 'Ditagih DPP', 'Dibayar DPP (Rp)', 'Progres DPP (%)',
              'Sisa Hutang (DPP)',
              'Kontrak PPN', 'Ditagih PPN', 'Dibayar PPN (Rp)', 'Progres PPN (%)',
@@ -245,20 +245,36 @@ if _html_nos:
 print(f'[4b2] urut No. PO alami OK ({len(contracts)} kontrak, '
       f'pertama: {contracts[0]["no_kontrak"] if contracts else "-"})')
 
-# --- 4c. Filter Metode Bayar (setelah filter Status) ---
-assert 'id="filterMetode"' in html, 'select filterMetode tidak ada'
-assert html.index('id="filterStatus"') < html.index('id="filterMetode"'), \
-    'filter Metode Bayar harus setelah filter Status'
-_opts = re.findall(r'<option value="([^"]*)">([^<]*)</option>',
-                   re.search(r'id="filterMetode".*?</select>', html, re.S).group(0))
-assert ('', 'Semua Metode Bayar') in _opts, 'opsi default filter Metode Bayar tidak ada'
-_metode_vals = {m['metode_pembayaran'] for m in contracts if m['metode_pembayaran']}
-assert _metode_vals == {v for v, _ in _opts if v not in ('', '-')}, \
-    f'opsi metode tidak sesuai data: {_opts}'
-assert len(re.findall(r'data-metode="', html)) == len(contracts), \
-    'setiap baris harus punya data-metode'
-assert "getElementById('filterMetode')" in html, 'listener filter Metode Bayar tidak terpasang'
-print('[4c] filter Metode Bayar OK:', [lbl for _, lbl in _opts])
+# --- 4c. Kolom Tipe Kontrak (menggantikan kolom Metode Bayar) ---
+# Metode Bayar tidak lagi ditampilkan: nilai PPN Include/Reimburse tidak dipakai
+# staf saat memantau progres, sedangkan tipe kontrak menjelaskan kenapa satu
+# kontrak punya retensi/termin tertentu.
+_body = re.search(r'<tbody id="kcBody">(.*?)</tbody>', html, re.S).group(1)
+_rows = re.findall(r'<tr\b[^>]*>(.*?)</tr>', _body, re.S)
+assert len(_rows) == len(contracts), f'baris tbody {len(_rows)} != {len(contracts)}'
+_money = app.jinja_env.filters['money']
+_n_note = 0
+for _r, _c in zip(_rows, contracts):
+    _cells = [htmlmod.unescape(re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', td)).strip())
+              for td in re.findall(r'<td\b[^>]*>(.*?)</td>', _r, re.S)]
+    assert _cells[3] == (_c['tipe_kontrak'] or '—'), \
+        f"kolom Tipe Kontrak salah: {_c['no_kontrak']} -> {_cells[3]!r}"
+    # Retensi kontrak tampil sebagai keterangan kecil di bawah nominal Kontrak
+    # DPP, hanya bila tarif retensi kontrak diketahui (dari import/form).
+    _pct = _c.get('retensi_persen') or 0
+    if _pct > 0:
+        _note = f"Retensi {_money((_c['nilai_dpp'] or 0) * _pct / 100)}"
+        assert _note in _cells[4], \
+            f"keterangan retensi hilang di Kontrak DPP: {_c['no_kontrak']} -> {_cells[4]!r}"
+        _n_note += 1
+    else:
+        assert 'Retensi' not in _cells[4], \
+            f"keterangan retensi muncul tanpa tarif: {_c['no_kontrak']}"
+assert _n_note, 'tidak ada kontrak bertarif retensi untuk diuji'
+assert not any(k in html for k in ('Metode Bayar', 'filterMetode', 'data-metode')), \
+    'sisa kolom/filter Metode Bayar masih tampil'
+print('[4c] kolom Tipe Kontrak OK:', sorted({c['tipe_kontrak'] for c in contracts}),
+      f'| keterangan retensi di Kontrak DPP: {_n_note} kontrak')
 
 
 # --- 5. Badge ikon (tanda seru) di menu sidebar "Progress Kontrak" ---

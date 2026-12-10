@@ -35,8 +35,12 @@ def _parse(path):
 
 
 # --- 1. File procurement nyata: tgl_kontrak WAJIB terisi semua -------------
-real = os.path.join(ROOT, 'docs', 'Rekap Kontrak Vendor Procurement Only.xlsx')
-assert os.path.exists(real), f'file tidak ditemukan: {real}'
+# Nama berkas bisa berubah saat pengguna memperbarui dokumen; terima keduanya.
+real = next((p for p in (
+    os.path.join(ROOT, 'docs', 'Rekap Kontrak Vendor Procurement Only.xlsx'),
+    os.path.join(ROOT, 'docs', 'Rekap Kontrak Vendor Procurement.xlsx'),
+) if os.path.exists(p)), None)
+assert real, 'file procurement nyata tidak ditemukan di docs/'
 rows, imported, skipped = _parse(real)
 assert rows, 'tidak ada kontrak terbaca dari file nyata'
 n_tgl = sum(1 for r in rows if r['tgl_kontrak'])

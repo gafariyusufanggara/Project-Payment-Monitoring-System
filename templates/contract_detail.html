@@ -244,6 +244,7 @@
         <div class="kd-s4"><dt>PPN Kontrak</dt><dd class="kd-money">{{ (contract.nilai_ppn or 0)|money }}</dd></div>
         <div class="kd-s4"><dt>PPN (%)</dt><dd>{% if contract.ppn_rate %}{{ '%g'|format(contract.ppn_rate) }}%{% else %}—{% endif %}</dd></div>
         <div class="kd-s8"><dt>Metode Pembayaran</dt><dd>{{ contract.metode_pembayaran or '—' }}</dd></div>
+        <div class="kd-s4"><dt title="Tarif retensi dari data import kontrak / form. Dipakai untuk menghitung retensi tiap termin sebelum ada invoice.">Retensi (%)</dt><dd>{% if contract.retensi_persen %}{{ '%g'|format(contract.retensi_persen) }}%{% else %}—{% endif %}</dd></div>
 
         <div class="kd-def__sec">Pekerjaan &amp; Jadwal</div>
         <div class="kd-s4"><dt>Tipe Pekerjaan</dt><dd>{{ contract.tipe_pekerjaan or '—' }}</dd></div>
@@ -320,6 +321,11 @@
                 {% endfor %}
               </select>
             </div>
+            <div class="kd-s4">
+              <label class="kd-label" for="retensi_persen">Retensi (%)</label>
+              <input class="kd-input kd-money" id="retensi_persen" name="retensi_persen" type="number" min="0" max="100" step="0.01"
+                     value="{{ '%g'|format(contract.retensi_persen) if contract and contract.retensi_persen else '' }}" placeholder="5" />
+            </div>
           </div>
         </div>
 
@@ -375,11 +381,13 @@
   {% set total_norm = termins|map(attribute='normalisasi')|sum %}
   {% set total_termin_nilai = termins|map(attribute='nilai')|sum %}
   {% set total_ppn = termins|map(attribute='ppn')|sum %}
-  {# Kolom Retensi hanya muncul bila kontrak ini benar-benar punya retensi
-     (kolom POT. RETENSI di invoice). Tanpa retensi, tabel tidak berubah. #}
-  {% set ada_retensi = contract.retensi and contract.retensi > 0 %}
+  {# Kolom Retensi = RENCANA dari data kontrak (tarif retensi di Excel/form ×
+     nilai termin), jadi sudah tampil sebelum ada invoice. Retensi yang benar-
+     benar dipotong dari tagihan ada di tabel Invoice di bawah halaman ini. #}
+  {% set retensi_persen = contract.retensi_persen or 0 %}
+  {% set ada_retensi = retensi_persen > 0 %}
   {% set total_retensi_termin = termins|map(attribute='retensi')|sum if ada_retensi else 0 %}
-  {% set ret_rate = (termins[0].retensi_rate if termins and termins[0].retensi_rate else 0) %}
+  {% set ret_rate = retensi_persen / 100 %}
   <section class="kd-card" aria-label="Jadwal termin">
     <div class="kd-card__head">
       <h2 class="kd-group__title"><i class="bi bi-calendar3" style="color:#16324f"></i> Jadwal Termin</h2>
@@ -428,7 +436,7 @@
           Total normalisasi = {{ '%g'|format(total_norm) }}% — cek Nilai Kontrak vs Total Termin.</span>
         {% endif %}
         {% if ada_retensi %}
-        <span class="ds-badge ds-badge-gray" title="Retensi dipotong dari nilai termin saat termin ditagih. Tarif diturunkan dari data invoice kontrak ini (retensi ÷ yang sudah ditagih), bukan angka tetap."><i class="bi bi-lock-fill"></i> Retensi {{ '%g'|format(ret_rate * 100) }}%</span>
+        <span class="ds-badge ds-badge-gray" title="Tarif retensi dari data import kontrak (kolom Retensi) — angka rencana, bukan realisasi. Retensi yang sudah dipotong dari tagihan ada di tabel Invoice di bawah."><i class="bi bi-lock-fill"></i> Retensi {{ '%g'|format(retensi_persen) }}%</span>
         {% endif %}
       </p>
       <div class="kd-scroll">
@@ -443,7 +451,7 @@
               <th class="num">Total Termin (Rp)</th>
               <th class="num">PPN per Termin (Rp)</th>
               {% if ada_retensi %}
-              <th class="num" title="Retensi yang dipotong dari termin ini = tarif retensi × bagian termin yang sudah ditagih. Termin yang belum ditagih belum ada potongannya. Angka ini bagian dari DPP yang ditahan, bukan utang tambahan.">Retensi (Rp)</th>
+              <th class="num" title="Retensi dari kontrak: {{ '%g'|format(retensi_persen) }}% × nilai termin. Ini angka RENCANA sesuai kontrak, bukan yang sudah dipotong. Retensi yang benar-benar ditahan dari tagihan ada di tabel Invoice di bawah.">Retensi (Rp)</th>
               {% endif %}
               <th class="text-center" title="Status penagihan + pembayaran DPP tiap termin. Belum Ditagih = belum ada invoice DPP; Ditagih Sebagian = invoice baru menutup sebagian, belum ada pembayaran; Ditagih &amp; Bayar Sebagian = invoice menutup sebagian dan sudah ada pembayaran; Belum Dibayar = tertagih penuh tetapi belum ada pembayaran sama sekali; Bayar Sebagian = tertagih penuh, pembayaran baru sebagian; Sisa Retensi = sisa bayarnya tinggal retensi yang ditahan; Lunas = tertagih penuh dan dibayar penuh.">Status DPP</th>
               <th class="text-center" title="Status penagihan + pembayaran PPN tiap termin. Belum Ditagih = belum ada invoice PPN; Ditagih Sebagian = invoice baru menutup sebagian, belum ada pembayaran; Ditagih &amp; Bayar Sebagian = invoice menutup sebagian dan sudah ada pembayaran; Belum Dibayar = tertagih penuh tetapi belum ada pembayaran sama sekali; Bayar Sebagian = tertagih penuh, pembayaran baru sebagian; Lunas = tertagih penuh dan dibayar penuh.">Status PPN</th>
@@ -460,7 +468,7 @@
               <td class="cell-money">{{ t.nilai|money }}</td>
               <td class="cell-money">{{ t.ppn|money }}</td>
               {% if ada_retensi %}
-              <td class="cell-money">{% if t.retensi and t.retensi > 0 %}{{ t.retensi|money }}{% else %}<span style="color:#a3a8af" title="Termin ini belum ditagih — belum ada retensi yang dipotong. Bila ditagih penuh, potongannya {{ t.retensi_penuh|money }}.">—</span>{% endif %}</td>
+              <td class="cell-money">{{ t.retensi|money }}</td>
               {% endif %}
               <td class="text-center">
                 {% set st = t.status_dpp %}
@@ -507,7 +515,7 @@
               <td class="cell-money">{{ total_termin_nilai|money }}</td>
               <td class="cell-money">{{ total_ppn|money }}</td>
               {% if ada_retensi %}
-              <td class="cell-money" title="Total retensi yang sudah dipotong dari invoice kontrak ini (sama dengan KPI &amp; baris Status Penagihan). Bila semua termin ditagih penuh, totalnya {{ (total_termin_nilai * ret_rate)|money }}.">{{ total_retensi_termin|money }}</td>
+              <td class="cell-money" title="Total retensi sesuai kontrak = {{ '%g'|format(retensi_persen) }}% × seluruh nilai termin (rencana). Yang sudah dipotong dari tagihan ada di tabel Invoice di bawah.">{{ total_retensi_termin|money }}</td>
               {% endif %}
               <td></td>
               <td></td>
@@ -518,7 +526,7 @@
       {# Angka "sudah ditagih" dulu menumpang di kolom Status DPP/PPN tanpa
          label. Dipindah ke sini: membandingkan tagihan yang masuk dengan pagu
          jadwal termin, dan tidak lagi terlihat seperti status. #}
-      <p class="kd-hint" style="margin-top:8px">Tagihan yang sudah masuk: DPP <strong>{{ contract.tertagih|money }}</strong> dari {{ total_termin_nilai|money }} &middot; PPN <strong>{{ contract.tertagih_ppn|money }}</strong> dari {{ total_ppn|money }}.</p>
+      <p class="kd-hint" style="margin-top:8px">Tagihan yang sudah masuk: DPP <strong>{{ contract.tertagih|money }}</strong> dari {{ total_termin_nilai|money }} &middot; PPN <strong>{{ contract.tertagih_ppn|money }}</strong> dari {{ total_ppn|money }}.{% if ada_retensi %} &middot; Retensi kontrak {{ '%g'|format(retensi_persen) }}% = <strong>{{ total_retensi_termin|money }}</strong> (rencana); yang sudah dipotong dari tagihan <strong>{{ (contract.retensi or 0)|money }}</strong>, rinciannya di tabel Invoice di bawah.{% endif %}</p>
       {% else %}
       <div class="ds-empty" style="padding:14px">
         <i class="bi bi-list-check" style="color:#a3a8af"></i>

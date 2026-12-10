@@ -145,7 +145,11 @@ def init_contract_tables():
                  ('ppn_rate', 'REAL DEFAULT 0'),
                  ('total_dpp', 'REAL DEFAULT 0'),
                  ('total_ppn', 'REAL DEFAULT 0'),
-                 ('prioritas', 'INTEGER DEFAULT 0')):
+                 ('prioritas', 'INTEGER DEFAULT 0'),
+                 # Tarif retensi kontrak dalam persen (mis. 5). Diisi manual /
+                 # import; dipakai untuk menampilkan retensi SEBELUM ada invoice,
+                 # karena POT. RETENSI baru ada setelah invoice masuk.
+                 ('retensi_persen', 'REAL DEFAULT 0')):
             if col not in existing:
                 conn.execute(f'ALTER TABLE vendor_contracts ADD COLUMN {col} {ddl}')
         # PPN per termin: diambil dari kolom 'PPN per Termin' Excel bila ada;
@@ -561,7 +565,7 @@ def update_contract(contract_id, no_kontrak, vendor, project_id, nilai_kontrak,
                     tgl_kontrak, tgl_mulai, tgl_selesai, keterangan,
                     tipe_pekerjaan='', item_pekerjaan='', metode_pembayaran='',
                     durasi_termin=0, tipe_kontrak='', metode_penetapan='',
-                    ppn_rate=0):
+                    ppn_rate=0, retensi_persen=0):
     # tgl_mulai diabaikan — lihat create_contract.
     # Edit manual adalah sumber kebenaran: setelah user mengubah Nilai Kontrak,
     # total_dpp/total_ppn dari file Excel lama (bila ada) jadi usang, jadi ikut
@@ -575,14 +579,14 @@ def update_contract(contract_id, no_kontrak, vendor, project_id, nilai_kontrak,
                    tgl_kontrak=?, tgl_selesai=?, keterangan=?,
                    tipe_pekerjaan=?, item_pekerjaan=?, metode_pembayaran=?,
                    durasi_termin=?, tipe_kontrak=?, metode_penetapan=?, ppn_rate=?,
-                   total_dpp=?, total_ppn=0
+                   retensi_persen=?, total_dpp=?, total_ppn=0
              WHERE id=?
         ''', (no_kontrak.strip(), vendor.strip(), str(project_id or ''),
               nilai_kontrak, tgl_kontrak, tgl_selesai,
               keterangan, tipe_pekerjaan.strip(), item_pekerjaan.strip(),
               metode_pembayaran.strip(), safe_float(durasi_termin),
               tipe_kontrak.strip(), metode_penetapan.strip(), safe_float(ppn_rate),
-              safe_float(nilai_kontrak), contract_id))
+              safe_float(retensi_persen), safe_float(nilai_kontrak), contract_id))
         conn.commit()
 
 
@@ -741,29 +745,29 @@ def enrich_termins(termins, contract=None):
         d['cocok_status_ppn'] = _cocok(d['kumulatif_ppn'],
                                        safe_float(d.get('ppn')), tertagih_ppn)
 
-    # Retensi per termin. Sumbernya kolom POT. RETENSI di invoice, bukan di
-    # jadwal termin — jadi hanya bagian termin yang SUDAH DITAGIH yang punya
-    # retensi nyata. Tarifnya diturunkan dari data kontrak (retensi / tertagih,
-    # 5% pada data procurement), bukan konstanta, supaya termin yang belum
-    # ditagih tidak menampilkan angka yang belum pernah dipotong.
-    # Dihitung SEBELUM status supaya status DPP bisa membedakan sisa hutang
-    # yang seluruhnya retensi ("Sisa Retensi") dari pembayaran yang benar-benar
-    # kurang ("Bayar Sebagian").
-    retensi_total = safe_float((contract or {}).get('retensi'))
-    ret_rate = (retensi_total / tertagih_pagu) if tertagih_pagu > 0 else 0.0
-    if retensi_total > 0 and ret_rate <= 0:
-        # Retensi ada tapi tidak ada yang tertagih (baris invoice tanpa DPP):
-        # pakai tarif retensi standar supaya kolom tidak tampil 0%.
-        ret_rate = 0.05
+    # Retensi per termin: MURNI dari data kontrak (tarif retensi_persen × nilai
+    # termin) — angka RENCANA, jadi sudah tampil sebelum ada invoice.
+    # Retensi yang benar-benar dipotong (kolom POT. RETENSI) sengaja TIDAK
+    # dicampur ke sini: realisasinya tampil di tabel invoice pada halaman yang
+    # sama, sehingga "rencana kontrak" dan "sudah dipotong" tidak tertukar.
+    retensi_persen = safe_float((contract or {}).get('retensi_persen'))
+    ret_rate = retensi_persen / 100.0 if retensi_persen > 0 else 0.0
+    # Status "Sisa Retensi" butuh retensi yang SUDAH dipotong, bukan rencana:
+    # alokasikan retensi nyata (kontrak.retensi) ke termin sesuai bagian yang
+    # sudah ditagih. Tanpa ini, kontrak ber-tarif 5% yang invoicenya tidak
+    # dipotong retensi akan salah diberi label "Sisa Retensi".
+    retensi_real = safe_float((contract or {}).get('retensi'))
+    real_rate = (retensi_real / tertagih_pagu) if tertagih_pagu > 0 else 0.0
     kum_tagih = 0.0
     for d in out:
         pagu = safe_float(d.get('nilai'))
         ditagih_ke = max(0.0, min(tertagih_pagu, kum_tagih + pagu) - kum_tagih)
         kum_tagih += ditagih_ke
-        d['retensi'] = round(ditagih_ke * ret_rate, 2) if retensi_total > 0 else 0.0
+        d['retensi'] = round(pagu * ret_rate, 2) if ret_rate > 0 else 0.0
         d['retensi_rate'] = ret_rate
-        # Proyeksi retensi bila termin ini ditagih penuh (dipakai tooltip).
-        d['retensi_penuh'] = round(pagu * ret_rate, 2) if retensi_total > 0 else 0.0
+        d['retensi_terpotong'] = round(ditagih_ke * real_rate, 2) if real_rate > 0 else 0.0
+        # Nama lama dipertahankan: bila termin ditagih penuh, rencana = potongan.
+        d['retensi_penuh'] = d['retensi']
 
     # Status pembayaran per termin. DPP / PPN yang sudah dibayar dialokasikan
     # berurutan ke termin (termin awal dibayar lebih dulu), sama seperti
@@ -782,7 +786,7 @@ def enrich_termins(termins, contract=None):
         d['dibayar_termin'] = dibayar_ke
         d['sisa_bayar_termin'] = max(0.0, pagu - dibayar_ke)
         d['status_dpp'], d['status_tone_dpp'] = _termin_status(
-            d['cocok_status'], dibayar_ke, pagu, retensi=d['retensi'])
+            d['cocok_status'], dibayar_ke, pagu, retensi=d['retensi_terpotong'])
     for d, dibayar_ke in _alokasi('kumulatif_ppn',
                                   safe_float((contract or {}).get('dibayar_ppn'))):
         pagu_ppn = safe_float(d.get('ppn'))
@@ -993,7 +997,7 @@ def upsert_contract(no_kontrak, vendor, project_id='', nilai_kontrak=0,
                     tgl_kontrak='', tgl_mulai='', tgl_selesai='', keterangan='',
                     tipe_pekerjaan='', item_pekerjaan='', metode_pembayaran='',
                     durasi_termin=0, tipe_kontrak='', metode_penetapan='',
-                    ppn_rate=0, total_dpp=0, total_ppn=0):
+                    ppn_rate=0, total_dpp=0, total_ppn=0, retensi_persen=0):
     """Insert-or-replace untuk import Excel.
 
     Nilai kontrak DIGANTI (bukan diakumulasi) karena satu file bisa berisi
@@ -1015,15 +1019,15 @@ def upsert_contract(no_kontrak, vendor, project_id='', nilai_kontrak=0,
                        tgl_kontrak=?, tgl_mulai=?, tgl_selesai=?, keterangan=?,
                        tipe_pekerjaan=?, item_pekerjaan=?, metode_pembayaran=?,
                        durasi_termin=?, tipe_kontrak=?, metode_penetapan=?,
-                       ppn_rate=?, total_dpp=?, total_ppn=?
+                       ppn_rate=?, retensi_persen=?, total_dpp=?, total_ppn=?
                  WHERE id=?
              ''', (vendor.strip(), str(project_id or ''), nilai_kontrak,
                    tgl_kontrak, tgl_mulai, tgl_selesai, keterangan,
                    tipe_pekerjaan.strip(), item_pekerjaan.strip(),
                    metode_pembayaran.strip(), safe_float(durasi_termin),
                    tipe_kontrak.strip(), metode_penetapan.strip(),
-                   safe_float(ppn_rate), safe_float(total_dpp),
-                   safe_float(total_ppn), row['id']))
+                   safe_float(ppn_rate), safe_float(retensi_persen),
+                   safe_float(total_dpp), safe_float(total_ppn), row['id']))
             conn.commit()
             return 'updated', row['id']
         cur = conn.execute('''
@@ -1032,15 +1036,16 @@ def upsert_contract(no_kontrak, vendor, project_id='', nilai_kontrak=0,
                                           tgl_selesai, keterangan, tipe_pekerjaan,
                                           item_pekerjaan, metode_pembayaran,
                                           durasi_termin, tipe_kontrak,
-                                          metode_penetapan, ppn_rate, total_dpp,
-                                          total_ppn)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                          metode_penetapan, ppn_rate,
+                                          retensi_persen, total_dpp, total_ppn)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (no_kontrak.strip(), vendor.strip(), str(project_id or ''),
               nilai_kontrak, tgl_kontrak, tgl_mulai, tgl_selesai, keterangan,
               tipe_pekerjaan.strip(), item_pekerjaan.strip(),
               metode_pembayaran.strip(), safe_float(durasi_termin),
               tipe_kontrak.strip(), metode_penetapan.strip(), safe_float(ppn_rate),
-              safe_float(total_dpp), safe_float(total_ppn)))
+              safe_float(retensi_persen), safe_float(total_dpp),
+              safe_float(total_ppn)))
         conn.commit()
         return 'inserted', cur.lastrowid
 
@@ -1110,7 +1115,7 @@ def import_contracts(rows, project_id=None, replace=True, also_unbound=True):
                            tgl_kontrak=?, tgl_mulai=?, tgl_selesai=?, keterangan=?,
                            tipe_pekerjaan=?, item_pekerjaan=?, metode_pembayaran=?,
                            durasi_termin=?, tipe_kontrak=?, metode_penetapan=?,
-                           ppn_rate=?, total_dpp=?, total_ppn=?, prioritas=?
+                           ppn_rate=?, retensi_persen=?, total_dpp=?, total_ppn=?, prioritas=?
                      WHERE id=?
                  ''', (r['vendor'].strip(), str(r.get('project_id') or pid or ''),
                        r['nilai_kontrak'], r.get('tgl_kontrak', ''),
@@ -1122,6 +1127,7 @@ def import_contracts(rows, project_id=None, replace=True, also_unbound=True):
                        r.get('tipe_kontrak', '').strip(),
                        r.get('metode_penetapan', '').strip(),
                        _ppn_or_none(r.get('ppn_rate')),
+                       safe_float(r.get('retensi_persen', 0)),
                        safe_float(r.get('total_dpp', 0)),
                        _ppn_or_none(r.get('total_ppn')),
                        int(r.get('prioritas') or 0), cid))
@@ -1132,8 +1138,9 @@ def import_contracts(rows, project_id=None, replace=True, also_unbound=True):
                           nilai_kontrak, tgl_kontrak, tgl_mulai, tgl_selesai,
                           keterangan, tipe_pekerjaan, item_pekerjaan,
                           metode_pembayaran, durasi_termin, tipe_kontrak,
-                          metode_penetapan, ppn_rate, total_dpp, total_ppn, prioritas)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                          metode_penetapan, ppn_rate, retensi_persen, total_dpp,
+                          total_ppn, prioritas)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ''', (r['no_kontrak'].strip(), r['vendor'].strip(),
                       str(r.get('project_id') or pid or ''), r['nilai_kontrak'],
                       r.get('tgl_kontrak', ''), r.get('tgl_mulai', ''),
@@ -1145,6 +1152,7 @@ def import_contracts(rows, project_id=None, replace=True, also_unbound=True):
                       r.get('tipe_kontrak', '').strip(),
                       r.get('metode_penetapan', '').strip(),
                       _ppn_or_none(r.get('ppn_rate')),
+                      safe_float(r.get('retensi_persen', 0)),
                       safe_float(r.get('total_dpp', 0)),
                       _ppn_or_none(r.get('total_ppn')),
                       int(r.get('prioritas') or 0)))

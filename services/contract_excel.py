@@ -68,6 +68,11 @@ HEADER_ALIASES = {
     'prioritas': ['prioritas', 'prioritas vendor', 'vendor prioritas', 'priority'],
     'metode_penetapan': ['metode penetapan nilai kontrak', 'metode penetapan',
                          'penetapan'],
+    # Retensi per termin. Excel procurement mengisinya sebagai formula
+    # '=S31*5%' (5% x Nilai DPP Termin), file lain bisa berupa nominal rupiah.
+    # Dipakai supaya retensi kontrak sudah kelihatan SEBELUM ada invoice.
+    'retensi': ['retensi (5%)', 'retensi 5%', 'retensi (%)', 'retensi %',
+                'retensi', 'potongan retensi', 'retensi kontrak'],
     'ppn_rate': ['ppn (%)', 'ppn', 'tarif ppn', 'ppn persen'],
     'termin': ['termin', 'termin pembayaran', 'tahap', 'tahapan', 'tahap pembayaran',
                'syarat pembayaran', 'keterangan termin', 'payment term', 'milestone'],
@@ -80,10 +85,12 @@ FIELD_ORDER = ['no_kontrak', 'vendor', 'nilai', 'total_dpp', 'total_ppn', 'tgl_k
                'tipe_pekerjaan', 'item_pekerjaan', 'metode_pembayaran',
                'durasi_termin', 'termin_persen', 'termin_nilai', 'ppn_nilai',
                'tgl_termin', 'tipe_kontrak', 'metode_penetapan', 'ppn_rate',
-               'prioritas', 'termin', 'persen', 'project', 'keterangan']
+               'retensi', 'prioritas', 'termin', 'persen', 'project', 'keterangan']
 
 _MONEY_RE = re.compile(r'[^0-9\-.]')
 _PCT_RE = re.compile(r'(\d+(?:[.,]\d+)?)\s*%')
+# Formula retensi Excel, mis. '=S31*5%' — persen literalnya yang dipakai.
+_RETENSI_FORMULA_RE = re.compile(r'\*\s*(\d+(?:[.,]\d+)?)\s*%')
 
 
 def _norm(s):
@@ -292,11 +299,32 @@ def parse_contract_sheet(ws, project_id='', start_row=1):
     col_penetapan = cmap.get('metode_penetapan')
     col_ppn_rate = cmap.get('ppn_rate')
     col_prioritas = cmap.get('prioritas')
+    col_retensi = cmap.get('retensi')
 
     def _row_prioritas(row_idx):
         """1 bila kolom Prioritas diisi ('*', 'ya', dst.), selain itu 0."""
         s = _row_text(row_idx, col_prioritas).lower()
         return 0 if s in ('', '0', '-', 'tidak', 'no', 'false') else 1
+
+    def _row_retensi_persen(row_idx, nilai):
+        """Tarif retensi (%) dari satu baris.
+
+        File procurement mengisi kolom ini dengan formula '=S31*5%' (5% x
+        Nilai DPP Termin). Formula tidak dievaluasi di sini — persen literalnya
+        yang dipakai. Bila sel berisi nominal rupiah (template CSV), tarifnya
+        diturunkan dari nominal / nilai termin.
+        shortcut: hanya menangani formula 'x * N%'; formula lain diabaikan.
+        """
+        if not col_retensi:
+            return 0.0
+        v = ws.cell(row=row_idx, column=col_retensi).value
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return 0.0
+        if isinstance(v, str) and v.lstrip().startswith('='):
+            m = _RETENSI_FORMULA_RE.search(v)
+            return float(m.group(1).replace(',', '.')) if m else 0.0
+        nominal = _to_float(v)
+        return round(nominal / nilai * 100, 4) if nilai else 0.0
 
     def _row_text(row_idx, col):
         if not col:
@@ -389,6 +417,7 @@ def parse_contract_sheet(ws, project_id='', start_row=1):
                 'item_pekerjaan': _row_text(row_idx, cmap.get('item_pekerjaan')),
                 'tipe_kontrak': _row_text(row_idx, col_tipe_kontrak),
                 'prioritas': _row_prioritas(row_idx),
+                'retensi_persen': 0.0,
                 'metode_penetapan': _row_text(row_idx, col_penetapan),
                 'ppn_rate': _val_or_none(_to_percent, ws.cell(row=row_idx, column=col_ppn_rate).value) if col_ppn_rate else None,
                 'metode_pembayaran': _row_text(row_idx, cmap.get('metode_pembayaran')),
@@ -454,6 +483,10 @@ def parse_contract_sheet(ws, project_id='', start_row=1):
 
         if slot['has_termin_col']:
             entry = _termin_entry(row_idx)
+            # Tarif retensi: baris pertama yang mengisinya menentukan tarif
+            # kontrak (data nyata 5% untuk semua termin kontrak tersebut).
+            if not slot['retensi_persen']:
+                slot['retensi_persen'] = _row_retensi_persen(row_idx, entry['nilai'])
             # Durasi kosong di baris lanjutan memakai durasi kontrak (baris
             # pertama yang mengisinya).
             if not entry['durasi_termin'] and slot['durasi_termin']:

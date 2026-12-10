@@ -132,7 +132,8 @@ def contract_action(contract_id):
             request.form.get('durasi_termin', c.get('durasi_termin') or ''),
             request.form.get('tipe_kontrak', ''),
             request.form.get('metode_penetapan', c.get('metode_penetapan') or ''),
-            request.form.get('ppn_rate', ''))
+            request.form.get('ppn_rate', ''),
+            request.form.get('retensi_persen', ''))
         flash('Kontrak berhasil diperbarui.', 'success')
     except Exception as e:
         flash(f'Gagal memperbarui kontrak: {e}', 'danger')
@@ -209,7 +210,10 @@ def import_template():
         '5. "Nilai DPP Termin" & "Nilai PPN Termin" = nilai per termin (wajib diisi).',
         '    "Durasi Termin Pembayaran (Hari)" juga per termin — boleh beda tiap baris.',
         '6. "PPN (%)" = tarif PPN kontrak (mis. 11%) — dipakai menghitung PPN bila Nilai PPN Termin kosong.',
-        '7. Kolom "Total DPP", "Total PPN", "Total Tagihan (Exclude PPH)", "Retensi (5%)" boleh kosong (dihitung aplikasi).',
+        '7. Kolom "Total DPP", "Total PPN", "Total Tagihan (Exclude PPH)" boleh kosong (dihitung aplikasi).',
+        '    "Retensi (5%)" = potongan retensi per termin (mis. formula =Nilai DPP Termin*5%).',
+        '    Tarifnya dipakai menampilkan retensi tiap termin di Detail Kontrak, termasuk sebelum ada invoice;',
+        '    kosongkan bila kontrak tidak kena retensi.',
         '8. Metode Penetapan Nilai Kontrak: "PPN Exclude" / "PPN Include".',
         '    Metode Pembayaran: "PPN Include" / "PPN Reimburse" — menentukan Total Pembayaran.',
         '9. Kolom "Prioritas": isi "*" untuk vendor prioritas (cukup di baris pertama kontrak);',
